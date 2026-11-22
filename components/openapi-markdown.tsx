@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-const INLINE_TOKEN = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*)/g;
+const INLINE_TOKEN = /(`[^`]+`|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|https:\/\/[^\s<>()]+[^\s<>().,;:!?])/g;
 const LINK_TOKEN = /^\[([^\]]+)\]\(([^)]+)\)$/;
 const HEADING_TOKEN = /^(#{2,3})\s+(.+)$/;
 
@@ -61,6 +61,10 @@ function InlineMarkdown({ text }: { readonly text: string }) {
       const label = link[1] ?? "Enlace";
       const href = safeHref(link[2] ?? "");
       return href ? <a key={index} href={href}>{label}</a> : <span key={index}>{label}</span>;
+    }
+    if (token.startsWith("https://")) {
+      const href = safeHref(token);
+      return href ? <a key={index} href={href}>{token}</a> : token;
     }
     return token;
   });

@@ -29,14 +29,14 @@ const useCases = [
   {
     audience: "Asesores de inversión",
     title: "Selección y comparación de fondos",
-    text: "Screener del universo publicado, comparación de hasta diez series en un mismo corte, rentabilidades por ventana, TAC y declaración del artículo 107 para justificar una recomendación.",
-    paths: ["/api/screener", "/api/compare", "/api/real_assets/{asset_id}/returns", "/api/real_assets/{asset_id}/expense_ratio", "/api/funds/{run}/article107"],
+    text: "Screener del universo publicado, comparación de hasta diez series en un mismo corte, rentabilidades por ventana, TAC, declaración del artículo 107 y folletos informativos CMF para respaldar una recomendación.",
+    paths: ["/api/screener", "/api/compare", "/api/real_assets/{asset_id}/returns", "/api/real_assets/{asset_id}/expense_ratio", "/api/funds/{run}/article107", "/api/real_assets/{asset_id}/fact_sheet"],
   },
   {
     audience: "Investigación y reportes",
     title: "Estudios de industria",
-    text: "Ranking y evolución mensual de patrimonio y partícipes por administradora, más los fondos que más cambiaron su TAC mes a mes.",
-    paths: ["/api/agf_stats/ranking", "/api/agf_stats/evolution", "/api/reports/tac-changes"],
+    text: "Ranking y evolución mensual de patrimonio y partícipes por administradora, los fondos nuevos del año y las series que más cambiaron su TAC mes a mes.",
+    paths: ["/api/agf_stats/ranking", "/api/agf_stats/evolution", "/api/reports/new-funds", "/api/reports/tac-changes"],
   },
 ] as const;
 

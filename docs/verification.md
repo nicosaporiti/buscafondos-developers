@@ -1,15 +1,15 @@
 # Verificación
 
-Fecha: 11 de octubre de 2026 (snapshot OpenAPI con fondos de inversión, ETF y `vehicle` en `/api/all-funds`). Esta fecha corresponde a la verificación automatizada; la sección Visual corresponde a la revisión del 6 de septiembre de 2026.
+Fecha: 22 de noviembre de 2026 (snapshot OpenAPI con folletos informativos CMF, reporte de fondos nuevos, restricción documental de acceso, retorno total y splits de fondos de inversión y ETF, `to_date` en `/days`, `series_count` en ranking AGF y `POST /api/auth/verify-code`). Esta fecha corresponde a la verificación automatizada; la sección Visual corresponde a la revisión del 6 de septiembre de 2026.
 
 ## Automatizada
 
 | Comando | Resultado |
 | --- | --- |
-| `npm run openapi:validate` | PASS — 39 rutas, 41 operaciones |
+| `npm run openapi:validate` | PASS — 44 rutas, 46 operaciones |
 | `npm run lint` | PASS — sin warnings |
 | `npm run typecheck` | PASS — TypeScript strict |
-| `npm test` | PASS — 10 archivos, 41 pruebas |
+| `npm test` | PASS — 10 archivos, 47 pruebas |
 | `npm run build` | PASS — 13 rutas listadas como `○ Static`; 14 páginas estáticas generadas; fuentes Geist self-hosted |
 | `npm run check:bundle-secrets` | PASS — 456 artefactos revisados, sin patrones de API key |
 
@@ -25,6 +25,10 @@ Fecha: 11 de octubre de 2026 (snapshot OpenAPI con fondos de inversión, ETF y `
 - renderizado de `requestBody` y query params requeridos;
 - presencia de `/api/real_assets/{asset_id}/returns`, `/api/compare` y `/api/screener` con `X-Api-Key`, orden del tag declarado `Fund Returns` y conservación de los tags no declarados `Reports` e `Investment Funds`;
 - cinco rutas GET `/api/fi/instruments…` con `X-Api-Key`, `asset_id` como `string` no numérico, opciones de `vehicle` con default `mutual_fund` y `scope=all` declarado como `const`;
+- nuevas operaciones `/api/real_assets/{asset_id}/fact_sheet`, `/api/real_assets/{asset_id}/fact_sheet.pdf`, `/api/real_assets/{asset_id}/access-restriction`, `/api/reports/new-funds` y `POST /api/auth/verify-code`, más `to_date` y `return_basis` en `/days`, `cached_only` y `include_restricted`;
+- renderizado de `examples` plural, cabeceras declaradas (`X-Fact-Sheet-Sent-At`) y respuestas `application/pdf` en la referencia;
+- manejo seguro de respuestas binarias PDF en el playground (apertura, descarga y revocación de `ObjectURL`) y detección de parámetros booleanos para selector `true`/`false`;
+- autolink seguro de URLs `https://` en `OpenApiMarkdown` sin capturar puntuación final ni esquemas inseguros;
 - tipos de parámetro resueltos (`string | null`, `$ref`), enums, defaults y hint numérico en referencia y playground;
 - estado pendiente y `CopyButton`;
 - esquema de seguridad, headings y breakpoint responsive;

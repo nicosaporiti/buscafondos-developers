@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Playground, buildPlaygroundRequest, type PlaygroundEndpoint } from "./playground";
 
@@ -31,7 +31,10 @@ const enumEndpoint: PlaygroundEndpoint = {
   ],
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("playground credential handling", () => {
   it("uses level-two headings for request and response panels", () => {
@@ -141,5 +144,74 @@ describe("playground parameter metadata", () => {
   it("omits unset optional parameters from the request URL", () => {
     expect(buildPlaygroundRequest(enumEndpoint, { asset_id: "71452046" }, { valuation: "", as_of_date: "" })).toBe("https://api.buscafondos.com/api/real_assets/71452046/returns");
     expect(buildPlaygroundRequest(enumEndpoint, { asset_id: "71452046" }, { valuation: "clp" })).toBe("https://api.buscafondos.com/api/real_assets/71452046/returns?valuation=clp");
+  });
+
+  it("renders binary PDF responses with open/download actions and revokes object URLs on cleanup", async () => {
+    const pdfEndpoint: PlaygroundEndpoint = {
+      id: "fact-sheet-pdf",
+      path: "/api/real_assets/{asset_id}/fact_sheet.pdf",
+      summary: "Folleto informativo vigente de una serie (PDF)",
+      protected: true,
+      pathParameters: [{ name: "asset_id", required: true }],
+      queryParameters: [],
+    };
+    const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x34]);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(pdfBytes, {
+        status: 200,
+        statusText: "OK",
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": 'inline; filename="folleto-9570-2-A.pdf"',
+          "X-Fact-Sheet-Sent-At": "2026-10-19",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const createObjectUrlSpy = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fact-sheet-test");
+    const revokeObjectUrlSpy = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container, unmount } = render(<Playground endpoints={[pdfEndpoint]} />);
+    const playground = within(container);
+    fireEvent.change(playground.getByLabelText(/asset_id/i), { target: { value: "71452046" } });
+    fireEvent.change(playground.getByLabelText(/API key/i), { target: { value: "memory-only-test-secret" } });
+    fireEvent.click(playground.getByRole("button", { name: "Enviar request" }));
+
+    expect(await playground.findByText(/Respuesta binaria/)).toBeInTheDocument();
+    expect(createObjectUrlSpy).toHaveBeenCalledOnce();
+    expect(playground.getByText("2026-10-19")).toBeInTheDocument();
+    expect(playground.getByRole("link", { name: "Abrir PDF" })).toHaveAttribute("href", "blob:fact-sheet-test");
+    const downloadLink = playground.getByRole("link", { name: "Descargar" });
+    expect(downloadLink).toHaveAttribute("href", "blob:fact-sheet-test");
+    expect(downloadLink).toHaveAttribute("download", "folleto-9570-2-A.pdf");
+    expect(playground.queryByText(/%PDF/)).not.toBeInTheDocument();
+
+    unmount();
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith("blob:fact-sheet-test");
+  });
+
+  it("falls back to a per-series PDF filename when Content-Disposition is not exposed by CORS", async () => {
+    const pdfEndpoint: PlaygroundEndpoint = {
+      id: "fact-sheet-pdf",
+      path: "/api/real_assets/{asset_id}/fact_sheet.pdf",
+      summary: "Folleto informativo vigente de una serie (PDF)",
+      protected: true,
+      pathParameters: [{ name: "asset_id", required: true }],
+      queryParameters: [],
+    };
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(
+      new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200, headers: { "Content-Type": "application/pdf" } }),
+    ));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:fact-sheet-fallback");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+
+    const { container } = render(<Playground endpoints={[pdfEndpoint]} />);
+    const playground = within(container);
+    fireEvent.change(playground.getByLabelText(/asset_id/i), { target: { value: "71452046" } });
+    fireEvent.change(playground.getByLabelText(/API key/i), { target: { value: "memory-only-test-secret" } });
+    fireEvent.click(playground.getByRole("button", { name: "Enviar request" }));
+
+    expect(await playground.findByText(/Respuesta binaria/)).toBeInTheDocument();
+    expect(playground.getByRole("link", { name: "Descargar" })).toHaveAttribute("download", "folleto-71452046.pdf");
   });
 });

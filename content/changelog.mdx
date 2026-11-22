@@ -2,6 +2,73 @@
 
 Cambios públicos del portal y del contrato de la API. Cada entrada indica fecha efectiva, endpoints o modelos afectados, compatibilidad hacia atrás, acción requerida y enlace a la referencia actualizada.
 
+## 2026-11-19: `cached_only` en folletos, `to_date` en `/days`, totales de fondos nuevos y conteo de series por AGF
+
+**Impacto:** aditivo. Ningún endpoint existente cambia su comportamiento por defecto. **Acción requerida:** ninguna.
+
+### Endpoints modificados
+
+- [`GET /api/real_assets/{asset_id}/fact_sheet`](/reference#get-api-real-assets-asset-id-fact-sheet): nuevo parámetro opcional `cached_only` (`boolean`, por defecto `false`). Con `cached_only=true` responde solo con el índice en caché del fondo (fresco o vencido), nunca consulta la CMF ni responde `502`, y agrega `cached`, `checkedAt` (UTC) y `stale`. Si no existe índice en caché, responde `200` con `available: null`, `cached: false`, `checkedAt: null`, `stale: null`, `run`, `serie` y `sourceUrl`. Sin el parámetro, la respuesta no cambia.
+- [`GET /api/real_assets/{asset_id}/days`](/reference#get-api-real-assets-asset-id-days): nuevo parámetro opcional `to_date` (`YYYY-MM-DD`, inclusive), disponible para fondos mutuos, fondos de inversión y ETF. Sin `to_date`, la serie llega hasta el último dato disponible. Un formato o fecha inválidos responden `422`. Con `return_basis=total` solo recorta la salida, igual que `from_date`, sin recalcular factores ni `meta`.
+- [`GET /api/reports/new-funds`](/reference#get-api-reports-new-funds): `meta` agrega `total` con la cantidad total de fondos mutuos nuevos del año, independiente de `limit` (por ejemplo, `limit=1` permite consultar el conteo total).
+- [`GET /api/agf_stats/ranking`](/reference#get-api-agf-stats-ranking): cada administradora agrega `series_count` en `attributes`, que cuenta las series con cuota publicada por la administradora en la fecha del ranking (`meta.date`). Al igual que `fund_count`, refleja el universo con cuota publicada ese día (incluidas series con acceso restringido) y no es directamente comparable con `meta.total` de `/api/screener`.
+
+## 2026-11-14: Folletos informativos CMF y reporte de fondos nuevos
+
+**Impacto:** aditivo. Tres endpoints nuevos protegidos por `X-Api-Key`. **Acción requerida:** ninguna. Si consumes `/fact_sheet.pdf`, ten presente que responde `application/pdf` (máximo 4 MB) en lugar de JSON.
+
+### Endpoints nuevos
+
+Los tres requieren `X-Api-Key` y están disponibles en el [playground](/playground).
+
+- [`GET /api/real_assets/{asset_id}/fact_sheet`](/reference#get-api-real-assets-asset-id-fact-sheet): metadatos del folleto informativo vigente publicado en la CMF para la serie (`available`, `run`, `serie`, `seriesStartDate`, `sentAt`, `asOf`, `validUntil` y `sourceUrl`). Acepta `asset_id` numérico de fondo mutuo o UUID de fondo de inversión/ETF. Si la CMF no lista folleto vigente para esa serie responde `200` con `available: false`. Responde `404` si la serie no existe, `502` si la CMF no está disponible y no hay caché, y `503` si el servicio no está disponible.
+- [`GET /api/real_assets/{asset_id}/fact_sheet.pdf`](/reference#get-api-real-assets-asset-id-fact-sheet-pdf): documento PDF oficial del folleto vigente publicado por la CMF (`200 application/pdf`, sin modificaciones, hasta 4 MB), servido desde caché por versión (`RUN`, serie y fecha de envío). Incluye `Content-Disposition: inline; filename="folleto-<run>-<serie>.pdf"` y la cabecera `X-Fact-Sheet-Sent-At` (`YYYY-MM-DD`) con la fecha de envío de la versión entregada. Ambas cabeceras no se exponen por CORS, por lo que un cliente en el navegador no puede leerlas; sí están disponibles desde servidor. Responde `404` si no existe la serie o no tiene folleto vigente, `502` si la CMF falla sin copia en caché y `503` si el registro no está disponible.
+- [`GET /api/reports/new-funds`](/reference#get-api-reports-new-funds): fondos mutuos vigentes cuya primera cuota publicada pertenece al año del último corte aceptado (`meta.year`), una fila por fondo (`RUN`), ordenados desde la primera cuota más reciente a la más antigua. Acepta `limit` (1 a 100, por defecto 100). Informa `startDate` (primera cuota publicada, no necesariamente fecha legal de inicio), `seriesCount` y los indicadores (`serieId`, `serie`, `tac`, `patrimony`, `shareholders`) de la serie vigente con más partícipes. Pertenece al área `Reports` (aún sin declarar en la lista de tags del contrato). Solo cubre fondos mutuos; responde `503` si el lote de cuotas no está disponible.
+
+## 2026-11-04: Restricción documental de acceso en series de fondos mutuos
+
+**Impacto:** cambio de filtrado por defecto en listados públicos de fondos mutuos y campos aditivos en respuestas. **Acción requerida:** si necesitas listar series marcadas como exclusivas de la administradora en vistas de análisis, pasa `include_restricted=true`. Para enlaces directos o favoritos por ID, consulta [`GET /api/real_assets/{asset_id}/access-restriction`](/reference#get-api-real-assets-asset-id-access-restriction) en lugar de asumir un `404` cuando una serie no aparezca en el listado público.
+
+### Endpoints nuevos
+
+- [`GET /api/real_assets/{asset_id}/access-restriction`](/reference#get-api-real-assets-asset-id-access-restriction): devuelve el modelo `SeriesAccess` (`access_restriction` y `access_restriction_source`) para una serie de fondo mutuo sin depender de los listados públicos. Requiere `X-Api-Key` y está disponible en el [playground](/playground). Acepta `asset_id` numérico (`integer`, solo fondos mutuos) y responde `404` si el ID no existe.
+
+### Endpoints modificados
+
+- [`GET /api/all-funds`](/reference#get-api-all-funds), [`GET /api/screener`](/reference#get-api-screener), [`GET /api/conceptual_assets/{concept_id}/real_assets`](/reference#get-api-conceptual-assets-concept-id-real-assets) y [`GET /api/reports/tac-changes`](/reference#get-api-reports-tac-changes): excluyen por defecto las series FM con restricción documental de acceso (por ejemplo, `access_restriction: "administrator_only"` respaldada en el reglamento interno). Agregan el parámetro opcional `include_restricted` (`boolean`, por defecto `false`) para incluirlas explícitamente.
+- Esos cuatro endpoints y [`GET /api/compare`](/reference#get-api-compare) agregan `access_restriction` (`"administrator_only"` o `null`) y `access_restriction_source` (URL documental o `null`) en cada serie FM (en el ítem en `/all-funds` y `/tac-changes`, y dentro de `attributes` en `/screener`, `/compare` y `/real_assets`). Que ambos sean `null` indica ausencia de restricción registrada, no certificación de elegibilidad general.
+- `/api/compare`, `/days`, `/returns`, `/risk_metrics` y `/expense_ratio` mantienen el acceso directo por ID; se trata de una regla de descubrimiento, no de autorización.
+
+### Modelos
+
+- Nuevo: `SeriesAccess`, con `access_restriction` (`"administrator_only" | null`) y `access_restriction_source` (`string | null`).
+- `MarketAttributes` (usado por `/api/compare` y `/api/screener`) agrega los campos opcionales `access_restriction` y `access_restriction_source`.
+
+## 2026-10-22: Retorno total y splits para fondos de inversión y ETF, calendario completo y OTP de cuenta
+
+**Impacto:** aditivo en parámetros y modelos. Cambia la composición de fechas en `/days` y `/all-funds` al incluir cierres aceptados de fin de semana, y habilita el modo `return_basis=total` para fondos de inversión y ETF. **Acción requerida:** si generas un SDK desde OpenAPI, regenéralo para incorporar los nuevos modelos de respuesta de `/returns`. Si cruzas extremos de fechas calendario contra benchmarks de mercado, alinea al último precio del benchmark no posterior a la fecha del corte.
+
+### Endpoints modificados
+
+- [`GET /api/real_assets/{asset_id}/days`](/reference#get-api-real-assets-asset-id-days):
+  - Nuevo parámetro `return_basis` (`price` por defecto, o `total`). El modo `total` aplica solo a fondos de inversión rescatables y ETF (UUID): `price` refleja la cuota multiplicada por el factor acumulado de dividendos y repartos de capital reinvertidos de la Bolsa de Santiago (`meta.method_version = "fi_total_cash_reinvestment_v3"`), `original_price` conserva la cuota CMF cruda y `from_date` recorta la salida sin reiniciar el factor. Para un fondo mutuo responde `422`; si el servicio de precios ajustados no está disponible responde `503`.
+  - Cuando un fondo de inversión o ETF presenta divisiones de cuotas, `meta.split_adjusted: true` y `meta.quota_splits` (`[{ date, factor }]`) informan el ajuste hacia atrás aplicado en `price` mientras `original_price` conserva el valor CMF crudo.
+  - La serie admite todos los días calendario con corte aceptado (incluidos fines de semana) sin rellenar huecos artificialmente.
+- [`GET /api/real_assets/{asset_id}/returns`](/reference#get-api-real-assets-asset-id-returns):
+  - Habilita `return_basis=total` para fondos de inversión y ETF (solo `valuation=accounting`), reinvirtiendo repartos de la Bolsa de Santiago al valor libro (`method_version: "fi_total_cash_reinvestment_v3"`; también documenta la variante piloto `v1`) y aplicando ajustes por divisiones de cuotas cuando corresponde (`meta.split_adjusted: true`). La metodología pública está en [buscafondos.com/metodologia/retorno-total-fi](https://buscafondos.com/metodologia/retorno-total-fi).
+  - La respuesta `200` amplía su unión `anyOf` de tres a ocho modelos para cubrir las variantes FI de precio, ajustadas, con splits y de retorno total.
+- [`GET /api/all-funds`](/reference#get-api-all-funds): las filas de FI y ETF con divisiones de cuotas agregan `split_adjusted: true` y `quota_splits`, calculando `dailyChange`, `monthlyChange` y riesgo sobre cuotas ajustadas mientras `price` conserva la cuota CMF del corte. `dailyChange` compara contra la fecha completa aceptada anterior (puede incluir fines de semana).
+- [`GET /api/agf_stats/evolution`](/reference#get-api-agf-stats-evolution): declara respuesta `503` con `Retry-After` cuando los datos cambian entre dos lecturas consecutivas. Por cada mes y fondo suma únicamente las series de su última fecha publicable disponible dentro del mes.
+
+### Rutas de cuenta (fuera de la API pública)
+
+- [`POST /api/auth/verify-code`](/reference#post-api-auth-verify-code): nuevo endpoint de cuenta para iniciar sesión con código OTP de 6 dígitos (`VerifyCodeRequest`: `email` y `code`) junto al flujo de magic link. No usa `X-Api-Key` y no figura en el playground.
+
+### Modelos
+
+- Nuevos para retorno total y divisiones de cuotas de fondos de inversión y ETF (16 schemas): `FiResolvedTotalResponse`, `FiResolvedTotalResource`, `FiResolvedTotalAttributes`, `FiDistributionMeta`, `FiTotalResponse`, `FiTotalResource`, `FiTotalAttributes`, `FiTotalPeriods`, `FiTotalPeriod`, `FiPriceReturnResponse`, `FiAdjustedReturnResponse`, `FiSplitTotalResponse`, `FiSplitMeta`, `FiQuotaSplitItem`, `AppliedEvent` y `Coverage`.
+- Nuevo en rutas de cuenta: `VerifyCodeRequest`.
+
 ## 2026-10-08: Fondos de inversión y ETF
 
 **Impacto:** aditivo para quien consume fondos mutuos con los parámetros por defecto, con un cambio de tipo en el contrato: `asset_id` de las rutas `/api/real_assets/{asset_id}/*` pasa de `integer` a `string`. **Acción requerida:** si generas un SDK desde OpenAPI, regenéralo y trata `asset_id` y `serieId` como texto. Los IDs numéricos de fondos mutuos siguen funcionando igual. Si pides `vehicle=etf`, `investment_fund` o `all`, considera que `serieId` puede ser un UUID.

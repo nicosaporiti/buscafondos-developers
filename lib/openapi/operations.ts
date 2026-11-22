@@ -124,3 +124,10 @@ export function isNumericParameter(schema: JsonSchemaLike | undefined): boolean 
   const concrete = variants(schema).filter((variant) => variant.type !== "null");
   return concrete.length > 0 && concrete.every((variant) => variant.type === "integer" || variant.type === "number");
 }
+
+/** True when every non-null variant of the schema is boolean. */
+export function isBooleanParameter(schema: JsonSchemaLike | undefined): boolean {
+  if (!schema) return false;
+  const concrete = variants(schema).filter((variant) => variant.type !== "null");
+  return concrete.length > 0 && concrete.every((variant) => variant.type === "boolean");
+}

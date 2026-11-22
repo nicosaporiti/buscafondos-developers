@@ -677,7 +677,7 @@
           "Real Assets"
         ],
         "summary": "Rentabilidades de una serie",
-        "description": "Ocho ventanas en fracción decimal, con fechas y motivos de ausencia.\n\nMoneda contable por defecto; CLP y real UF requieren habilitación explícita.\nTotal agrega factores y canjes verificados sólo en ventanas con cobertura.\nFI/ETF acepta UUID y usa valores libro CMF (quota_source=cmf_valor_libro);\nsin factores verificados sólo admite return_basis=price.",
+        "description": "Ocho ventanas en fracción decimal, con fechas y motivos de ausencia.\n\nMoneda contable por defecto; CLP y real UF requieren habilitación explícita.\nTotal FM agrega factores CMF y canjes verificados sólo en ventanas con cobertura.\nFI/ETF acepta UUID y usa valores libro CMF (quota_source=cmf_valor_libro);\nel retorno total FI admite sólo moneda contable.\nFI con meta.split_adjusted=true calcula sobre cuotas ajustadas por división.\nEl total FI/ETF informa su método en method_version. Con\nfi_total_cash_reinvestment_v3 reinvierte al valor libro los repartos disponibles del\nresumen de la Bolsa de Santiago (no es precio de\nmercado); meta informa la actualidad de la fuente y el inicio del historial; los\nperíodos sin cobertura salen null con motivo. fi_total_cash_reinvestment_v1\nusa el registro revisado del piloto. Metodología:\nhttps://buscafondos.com/metodologia/retorno-total-fi",
         "operationId": "get_returns_api_real_assets__asset_id__returns_get",
         "parameters": [
           {
@@ -732,14 +732,14 @@
             "name": "return_basis",
             "in": "query",
             "required": false,
-            "description": "Precio por defecto; total requiere factores/canjes verificados y habilitación",
+            "description": "Precio por defecto; total requiere habilitación. FM: factores CMF y canjes verificados. FI/ETF con el método fi_total_cash_reinvestment_v3: repartos disponibles de la Bolsa de Santiago reinvertidos al valor libro. Metodología: https://buscafondos.com/metodologia/retorno-total-fi",
             "schema": {
               "enum": [
                 "price",
                 "total"
               ],
               "type": "string",
-              "description": "Precio por defecto; total requiere factores/canjes verificados y habilitación",
+              "description": "Precio por defecto; total requiere habilitación. FM: factores CMF y canjes verificados. FI/ETF con el método fi_total_cash_reinvestment_v3: repartos disponibles de la Bolsa de Santiago reinvertidos al valor libro. Metodología: https://buscafondos.com/metodologia/retorno-total-fi",
               "default": "price",
               "title": "Return Basis"
             }
@@ -753,6 +753,18 @@
                 "schema": {
                   "anyOf": [
                     {
+                      "$ref": "#/components/schemas/FiResolvedTotalResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FiPriceReturnResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FiAdjustedReturnResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FiSplitTotalResponse"
+                    },
+                    {
                       "$ref": "#/components/schemas/FundReturnResponse"
                     },
                     {
@@ -760,6 +772,9 @@
                     },
                     {
                       "$ref": "#/components/schemas/TotalReturnResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FiTotalResponse"
                     }
                   ],
                   "title": "Response Get Returns Api Real Assets  Asset Id  Returns Get"
@@ -802,6 +817,18 @@
               "type": "integer",
               "description": "ID numérico del fondo / conceptual asset (CRC32)",
               "title": "Concept Id"
+            }
+          },
+          {
+            "name": "include_restricted",
+            "in": "query",
+            "required": false,
+            "description": "Incluir series con restricción de acceso documentada.",
+            "schema": {
+              "type": "boolean",
+              "description": "Incluir series con restricción de acceso documentada.",
+              "default": false,
+              "title": "Include Restricted"
             }
           }
         ],
@@ -862,7 +889,7 @@
           "Real Assets"
         ],
         "summary": "Valores cuota diarios de una serie",
-        "description": "Historial de cuotas FM o valores libro CMF FI/ETF, filtrable por from_date.\n\nLos ETF conservan id/type/attributes.date/attributes.price del contrato FM.",
+        "description": "Historial de cuotas FM o valores libro CMF FI/ETF, filtrable por from_date y to_date.\n\nto_date (opcional, inclusive) recorta el final; sin ella la respuesta llega\nhasta el último dato, como siempre. Con return_basis=total sólo recorta la\nsalida, igual que from_date: no cambia los factores ni meta.\n\nLos ETF conservan id/type/attributes.date/attributes.price del contrato FM.\nreturn_basis=total sólo para FI/ETF: price es la cuota multiplicada por el\nfactor acumulado 1 + monto/cuota de cada reparto; original_price conserva la\ncuota CMF y from_date recorta la salida sin reiniciar el factor acumulado.\nCon meta.method_version fi_total_cash_reinvestment_v3 los repartos son los\ndividendos y repartos de capital disponibles del resumen de la Bolsa de Santiago,\naplicados en la primera cuota CMF con fecha ≥ fecha\nlímite. El índice arranca en un ancla (meta.anchor_date y anchor_reason);\nantes del inicio de cobertura o sin cuotas válidas comparables, los días salen\ncon price null, status y reason. Las cuotas nuevas no requieren otro build\nde repartos; latest_bulletin informa la actualidad de la fuente. Sin ese método (registro revisado v1) la\ncobertura histórica parcial se informa en meta.coverage. Metodología:\nhttps://buscafondos.com/metodologia/retorno-total-fi\nFI con división de cuotas: si meta.split_adjusted=true, price viene ajustado\nhacia atrás (meta.quota_splits lista fecha y factor) y original_price trae el\nvalor CMF crudo.",
         "operationId": "get_days_api_real_assets__asset_id__days_get",
         "parameters": [
           {
@@ -886,6 +913,41 @@
               "type": "string",
               "description": "Fecha inicio en formato YYYY-MM-DD",
               "title": "From Date"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": false,
+            "description": "Fecha fin inclusive YYYY-MM-DD (opcional); sin ella, hasta el último dato.",
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Fecha fin inclusive YYYY-MM-DD (opcional); sin ella, hasta el último dato.",
+              "title": "To Date"
+            }
+          },
+          {
+            "name": "return_basis",
+            "in": "query",
+            "required": false,
+            "description": "Precio original; total (sólo FI/ETF) multiplica la cuota por los repartos reinvertidos. Con meta.method_version fi_total_cash_reinvestment_v3: dividendos y repartos de capital disponibles de la Bolsa de Santiago, aplicados en la primera cuota con fecha ≥ fecha límite. Metodología: https://buscafondos.com/metodologia/retorno-total-fi",
+            "schema": {
+              "enum": [
+                "price",
+                "total"
+              ],
+              "type": "string",
+              "description": "Precio original; total (sólo FI/ETF) multiplica la cuota por los repartos reinvertidos. Con meta.method_version fi_total_cash_reinvestment_v3: dividendos y repartos de capital disponibles de la Bolsa de Santiago, aplicados en la primera cuota con fecha ≥ fecha límite. Metodología: https://buscafondos.com/metodologia/retorno-total-fi",
+              "default": "price",
+              "title": "Return Basis"
             }
           }
         ],
@@ -914,14 +976,10 @@
             "description": "Serie (real asset) no encontrada"
           },
           "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
+            "description": "Fecha o modo inválido; total sólo admite FI"
+          },
+          "503": {
+            "description": "Precios FI ajustados deshabilitados o registro no disponible"
           }
         },
         "security": [
@@ -1131,6 +1189,234 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "X-Api-Key": []
+          }
+        ]
+      }
+    },
+    "/api/real_assets/{asset_id}/access-restriction": {
+      "get": {
+        "tags": [
+          "Real Assets"
+        ],
+        "summary": "Restricción documental de acceso de una serie FM",
+        "operationId": "get_access_restriction_api_real_assets__asset_id__access_restriction_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesAccess"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "X-Api-Key": []
+          }
+        ]
+      }
+    },
+    "/api/real_assets/{asset_id}/fact_sheet": {
+      "get": {
+        "tags": [
+          "Real Assets"
+        ],
+        "summary": "Folleto informativo vigente de una serie (metadatos)",
+        "description": "Metadatos del folleto informativo vigente (pestaña pública de la CMF).\n\nFechas en YYYY-MM-DD: inicio de la serie, envío del folleto, fecha de la\ninformación y término de vigencia. sourceUrl es la página pública de la CMF\ncon los folletos vigentes del fondo. El índice de la CMF se consulta como\nmáximo una vez al día por fondo; si la CMF falla se usa la última copia.\n\ncached_only=true nunca consulta la CMF: usa el índice en caché aunque esté\nvencido (stale=true) y agrega cached=true y checkedAt (fecha y hora UTC en\nque se leyó ese índice de la CMF). Sin índice en caché responde 200 con\navailable=null, cached=false, checkedAt=null, stale=null, run, serie y\nsourceUrl. Sin el parámetro la respuesta no cambia.",
+        "operationId": "get_fact_sheet_api_real_assets__asset_id__fact_sheet_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "description": "CRC32 de FM o UUID estable de FI/ETF",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{1,10}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+              "description": "CRC32 de FM o UUID estable de FI/ETF",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "cached_only",
+            "in": "query",
+            "required": false,
+            "description": "true: responde sólo con el índice en caché (fresco o vencido), sin consultar la CMF ni esperar otra consulta en curso; agrega cached, checkedAt y stale. Sin caché: available=null con run, serie y sourceUrl.",
+            "schema": {
+              "type": "boolean",
+              "description": "true: responde sólo con el índice en caché (fresco o vencido), sin consultar la CMF ni esperar otra consulta en curso; agrega cached, checkedAt y stale. Sin caché: available=null con run, serie y sourceUrl.",
+              "default": false,
+              "title": "Cached Only"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fechas del folleto informativo vigente publicado por la CMF para la serie. available=false cuando la CMF no lista un folleto vigente para esa serie. Con cached_only=true la respuesta agrega cached, checkedAt y stale, y sin índice en caché trae available=null (sin fechas).",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "examples": {
+                  "default": {
+                    "summary": "Sin cached_only (consulta la CMF si el índice no está fresco)",
+                    "value": {
+                      "data": {
+                        "available": true,
+                        "run": "9570-2",
+                        "serie": "A",
+                        "seriesStartDate": "2018-02-13",
+                        "sentAt": "2026-10-19",
+                        "asOf": "2026-09-30",
+                        "validUntil": "2027-01-28",
+                        "sourceUrl": "https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=9570&tipoentidad=RGFMU&vig=VI&control=svs&pestania=68"
+                      }
+                    }
+                  },
+                  "cached_only": {
+                    "summary": "cached_only=true con índice en caché",
+                    "value": {
+                      "data": {
+                        "available": true,
+                        "run": "9570-2",
+                        "serie": "A",
+                        "seriesStartDate": "2018-02-13",
+                        "sentAt": "2026-10-19",
+                        "asOf": "2026-09-30",
+                        "validUntil": "2027-01-28",
+                        "sourceUrl": "https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=9570&tipoentidad=RGFMU&vig=VI&control=svs&pestania=68",
+                        "cached": true,
+                        "checkedAt": "2026-11-18T13:45:12Z",
+                        "stale": false
+                      }
+                    }
+                  },
+                  "cached_only_without_cache": {
+                    "summary": "cached_only=true sin índice en caché",
+                    "value": {
+                      "data": {
+                        "run": "9570-2",
+                        "serie": "A",
+                        "sourceUrl": "https://www.cmfchile.cl/institucional/mercados/entidad.php?mercado=V&rut=9570&tipoentidad=RGFMU&vig=VI&control=svs&pestania=68",
+                        "cached": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Serie (real asset) no encontrada"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "CMF no disponible y sin copia en caché (nunca con cached_only=true)"
+          },
+          "503": {
+            "description": "Registro de series o FI no disponible"
+          }
+        },
+        "security": [
+          {
+            "X-Api-Key": []
+          }
+        ]
+      }
+    },
+    "/api/real_assets/{asset_id}/fact_sheet.pdf": {
+      "get": {
+        "tags": [
+          "Real Assets"
+        ],
+        "summary": "Folleto informativo vigente de una serie (PDF)",
+        "description": "PDF del folleto informativo vigente, tal como lo publica la CMF.\n\nSe descarga de la CMF una vez por versión (RUN, serie y fecha de envío) y\nse sirve desde caché; máximo 4 MB. Si la CMF falla se puede servir la\nversión anterior cacheada: ver X-Fact-Sheet-Sent-At.",
+        "operationId": "get_fact_sheet_pdf_api_real_assets__asset_id__fact_sheet_pdf_get",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "description": "CRC32 de FM o UUID estable de FI/ETF",
+            "schema": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{1,10}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$",
+              "description": "CRC32 de FM o UUID estable de FI/ETF",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Documento PDF publicado por la CMF, sin modificaciones. La cabecera X-Fact-Sheet-Sent-At indica la fecha de envío (YYYY-MM-DD) de la versión servida.",
+            "headers": {
+              "X-Fact-Sheet-Sent-At": {
+                "description": "Fecha de envío a la CMF de la versión servida",
+                "schema": {
+                  "type": "string",
+                  "format": "date"
+                }
+              }
+            },
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "Serie no encontrada o sin folleto vigente"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "CMF no disponible y sin copia en caché"
+          },
+          "503": {
+            "description": "Registro de series o FI no disponible"
           }
         },
         "security": [
@@ -1461,6 +1747,18 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "include_restricted",
+            "in": "query",
+            "required": false,
+            "description": "Incluir series con restricción de acceso documentada.",
+            "schema": {
+              "type": "boolean",
+              "description": "Incluir series con restricción de acceso documentada.",
+              "default": false,
+              "title": "Include Restricted"
+            }
           }
         ],
         "responses": {
@@ -1494,7 +1792,7 @@
           "AGF Stats"
         ],
         "summary": "Ranking de administradoras",
-        "description": "Retorna el ranking de administradoras ordenado por patrimonio o número de partícipes a la última fecha disponible.",
+        "description": "Retorna el ranking de administradoras ordenado por patrimonio o número de partícipes a la última fecha disponible.\n\nfund_count y series_count cuentan los fondos (RUN) y las series con cuota\npublicada por la administradora en la fecha del ranking (meta.date).",
         "operationId": "ranking_api_agf_stats_ranking_get",
         "parameters": [
           {
@@ -1546,6 +1844,7 @@
                         "total_patrimony": 12345678900000,
                         "total_shareholders": 543210,
                         "fund_count": 45,
+                        "series_count": 210,
                         "rank": 1
                       }
                     }
@@ -1685,6 +1984,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "La base cambió durante dos lecturas consecutivas o fue reemplazada; reintentar después de Retry-After."
           }
         },
         "security": [
@@ -1792,6 +2094,18 @@
               "description": "Vehículo: mutual_fund, etf, investment_fund (FI rescatable no ETF) o all.",
               "default": "mutual_fund",
               "title": "Vehicle"
+            }
+          },
+          {
+            "name": "include_restricted",
+            "in": "query",
+            "required": false,
+            "description": "Incluir series con restricción de acceso documentada.",
+            "schema": {
+              "type": "boolean",
+              "description": "Incluir series con restricción de acceso documentada.",
+              "default": false,
+              "title": "Include Restricted"
             }
           }
         ],
@@ -2489,6 +2803,18 @@
               "description": "Filtrar por categoria (money_market, equity, etc.).",
               "title": "Category"
             }
+          },
+          {
+            "name": "include_restricted",
+            "in": "query",
+            "required": false,
+            "description": "Incluir series con restricción de acceso documentada.",
+            "schema": {
+              "type": "boolean",
+              "description": "Incluir series con restricción de acceso documentada.",
+              "default": false,
+              "title": "Include Restricted"
+            }
           }
         ],
         "responses": {
@@ -2545,6 +2871,78 @@
         ]
       }
     },
+    "/api/reports/new-funds": {
+      "get": {
+        "tags": [
+          "Reports"
+        ],
+        "summary": "Fondos mutuos con primera cuota publicada en el año en curso",
+        "description": "Fondos mutuos vigentes con primera cuota publicada en el año en curso.\n\nEl año es el del último corte aceptado (`meta.date`), no el del reloj del\nservidor. Un fondo vigente entra si no tiene cuotas publicadas (de ninguna\nserie, vigente o no) antes del 1 de enero de ese año; `startDate` es su\nprimera cuota.\n`patrimony`, `tac` y `shareholders` son de la serie informada al corte, con\nlas mismas unidades que `/api/all-funds`. Sólo fondos mutuos.\n`meta.total` cuenta todos los fondos nuevos del año, independiente de `limit`.",
+        "operationId": "new_funds_api_reports_new_funds_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Cantidad de fondos a devolver (1 a 100).",
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "description": "Cantidad de fondos a devolver (1 a 100).",
+              "default": 100,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Fondos mutuos vigentes sin cuotas publicadas antes del 1 de enero del año del último corte (meta.year), una fila por fondo (RUN), de la primera cuota más reciente a la más antigua. La serie informada es la vigente con más partícipes (desempate: mayor patrimonio, luego serie). La primera cuota publicada no es necesariamente la fecha legal de inicio del fondo. Sin fondos en el año: data vacío. meta.total es el total de fondos nuevos del año, independiente de limit.",
+            "content": {
+              "application/json": {
+                "schema": {},
+                "example": {
+                  "data": [
+                    {
+                      "fundId": "2724001564",
+                      "fundName": "FONDO MUTUO VINCI COMPASS LIQUIDEZ USD",
+                      "agf": "VINCI COMPASS S.A. ADMINISTRADORA GENERAL DE FONDOS",
+                      "run": "10899-5",
+                      "category": "money_market",
+                      "currency": "DOLAR",
+                      "startDate": "2026-08-19",
+                      "seriesCount": 4,
+                      "serieId": "88668679",
+                      "serie": "A",
+                      "tac": 0.0119,
+                      "patrimony": 1.78058237,
+                      "shareholders": 88
+                    }
+                  ],
+                  "meta": {
+                    "date": "2026-10-12",
+                    "year": 2026,
+                    "limit": 100,
+                    "total": 14
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Parámetros inválidos"
+          },
+          "503": {
+            "description": "Lote de cuotas no disponible"
+          }
+        },
+        "security": [
+          {
+            "X-Api-Key": []
+          }
+        ]
+      }
+    },
     "/api/key/info": {
       "get": {
         "tags": [
@@ -2589,6 +2987,45 @@
         },
         "responses": {
           "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/verify-code": {
+      "post": {
+        "tags": [
+          "Account"
+        ],
+        "summary": "Verify Code",
+        "operationId": "verify_code_api_auth_verify_code_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -3473,6 +3910,188 @@
         ],
         "title": "AppliedDistribution"
       },
+      "AppliedEvent": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "cutoff_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Cutoff Date"
+          },
+          "effective_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Effective Date"
+          },
+          "payment_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payment Date"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "factor": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Factor"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "source_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source File"
+          },
+          "source_sheet": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sheet"
+          },
+          "source_row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Row"
+          },
+          "classification_conflict": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Classification Conflict"
+          },
+          "original_amount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Amount"
+          },
+          "event_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event Key"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "dividend",
+                  "capital"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "nemo": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nemo"
+          },
+          "source_sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Sha256"
+          },
+          "bulletin_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bulletin Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "revision",
+          "cutoff_date",
+          "effective_date",
+          "payment_date",
+          "amount",
+          "currency",
+          "factor",
+          "source_url"
+        ],
+        "title": "AppliedEvent"
+      },
       "AppliedExchange": {
         "properties": {
           "event_id": {
@@ -4180,6 +4799,43 @@
         ],
         "title": "CompareResponse"
       },
+      "Coverage": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "title": "Run"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run",
+          "serie",
+          "start_date",
+          "end_date",
+          "evidence"
+        ],
+        "title": "Coverage"
+      },
       "EndpointInputs": {
         "properties": {
           "quota_date": {
@@ -4273,6 +4929,1056 @@
           "source_sha256"
         ],
         "title": "FactorCoverage"
+      },
+      "FiAdjustedReturnResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/AdjustedReturnResource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FiSplitMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "FiAdjustedReturnResponse",
+        "description": "FI CLP/UF returns with FI_SPLIT_ADJUSTMENT on: split-adjusted quotes."
+      },
+      "FiDistributionMeta": {
+        "properties": {
+          "method_version": {
+            "type": "string",
+            "const": "fi_total_cash_reinvestment_v3",
+            "title": "Method Version",
+            "default": "fi_total_cash_reinvestment_v3"
+          },
+          "build_status": {
+            "type": "string",
+            "enum": [
+              "current",
+              "missing",
+              "outdated"
+            ],
+            "title": "Build Status"
+          },
+          "build_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Id"
+          },
+          "built_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Built At"
+          },
+          "latest_bulletin": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Bulletin"
+          },
+          "latest_json_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Json Date"
+          },
+          "settled_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settled To"
+          },
+          "coverage_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage From"
+          },
+          "first_quote_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Quote Date"
+          },
+          "last_quote_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Quote Date"
+          },
+          "build_last_quote_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Build Last Quote Date"
+          },
+          "build_stale": {
+            "type": "boolean",
+            "title": "Build Stale"
+          },
+          "anchor_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Date"
+          },
+          "anchor_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Reason"
+          },
+          "anchor_event_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Anchor Event Key"
+          },
+          "data_quality": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Data Quality"
+          },
+          "split_adjusted": {
+            "type": "boolean",
+            "title": "Split Adjusted"
+          },
+          "quota_splits": {
+            "items": {
+              "$ref": "#/components/schemas/FiQuotaSplitItem"
+            },
+            "type": "array",
+            "title": "Quota Splits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "build_status",
+          "build_id",
+          "built_at",
+          "latest_bulletin",
+          "settled_to",
+          "coverage_from",
+          "first_quote_date",
+          "last_quote_date",
+          "build_last_quote_date",
+          "build_stale",
+          "anchor_date",
+          "anchor_reason",
+          "anchor_event_key",
+          "data_quality",
+          "split_adjusted",
+          "quota_splits"
+        ],
+        "title": "FiDistributionMeta",
+        "description": "Meta of FI total readers with FI_DISTRIBUTIONS_RESOLVED on (also used by /days).\n\nEvery field is required (nullable when unknown), so a split-only meta never\nvalidates against it and the response Union stays unambiguous."
+      },
+      "FiPriceReturnResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FundReturnResource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FiSplitMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "FiPriceReturnResponse",
+        "description": "FI price returns with FI_SPLIT_ADJUSTMENT on: split-adjusted quotes."
+      },
+      "FiQuotaSplitItem": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "factor": {
+            "type": "number",
+            "title": "Factor"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "factor"
+        ],
+        "title": "FiQuotaSplitItem"
+      },
+      "FiResolvedTotalAttributes": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "title": "Run"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PESOS",
+                  "DOLAR",
+                  "UF"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "requested_as_of_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested As Of Date"
+          },
+          "as_of_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          },
+          "periods": {
+            "$ref": "#/components/schemas/FiTotalPeriods"
+          },
+          "valuation": {
+            "type": "string",
+            "const": "accounting",
+            "title": "Valuation",
+            "default": "accounting"
+          },
+          "method_version": {
+            "type": "string",
+            "const": "fi_total_cash_reinvestment_v3",
+            "title": "Method Version",
+            "default": "fi_total_cash_reinvestment_v3"
+          },
+          "return_basis": {
+            "type": "string",
+            "const": "total",
+            "title": "Return Basis",
+            "default": "total"
+          },
+          "unit": {
+            "type": "string",
+            "const": "decimal",
+            "title": "Unit",
+            "default": "decimal"
+          },
+          "source": {
+            "type": "string",
+            "const": "own",
+            "title": "Source",
+            "default": "own"
+          },
+          "quota_source": {
+            "type": "string",
+            "const": "cmf_valor_libro",
+            "title": "Quota Source",
+            "default": "cmf_valor_libro"
+          },
+          "factor_source": {
+            "type": "string",
+            "const": "bolsa_santiago_cash_distributions",
+            "title": "Factor Source",
+            "default": "bolsa_santiago_cash_distributions"
+          },
+          "event_verification": {
+            "type": "string",
+            "const": "per_period",
+            "title": "Event Verification",
+            "default": "per_period"
+          },
+          "reinvestment_policy": {
+            "type": "string",
+            "const": "theoretical_at_accounting_discount",
+            "title": "Reinvestment Policy",
+            "default": "theoretical_at_accounting_discount"
+          },
+          "continuation_policy": {
+            "type": "string",
+            "const": "unsupported",
+            "title": "Continuation Policy",
+            "default": "unsupported"
+          },
+          "fx_date_policy": {
+            "type": "string",
+            "const": "on_or_before_quota_date",
+            "title": "Fx Date Policy",
+            "default": "on_or_before_quota_date"
+          },
+          "fx_tolerance_days": {
+            "type": "integer",
+            "const": 7,
+            "title": "Fx Tolerance Days",
+            "default": 7
+          },
+          "uf_date_policy": {
+            "type": "string",
+            "const": "exact",
+            "title": "Uf Date Policy",
+            "default": "exact"
+          },
+          "tolerance_days": {
+            "type": "integer",
+            "maximum": 31,
+            "minimum": 0,
+            "title": "Tolerance Days"
+          },
+          "adjustments": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "distributions",
+                "exchanges",
+                "fx_to_clp",
+                "uf_deflation"
+              ]
+            },
+            "type": "array",
+            "title": "Adjustments"
+          },
+          "calculation_mode": {
+            "type": "string",
+            "const": "direct",
+            "title": "Calculation Mode",
+            "default": "direct"
+          },
+          "calculated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Calculated At"
+          },
+          "calculation_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Calculation Date"
+          },
+          "latest_complete_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Complete Date"
+          },
+          "cutoff_age_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Age Days"
+          },
+          "cmf_spheres": {
+            "$ref": "#/components/schemas/CmfSpheres"
+          },
+          "revision_policy": {
+            "type": "string",
+            "const": "latest_snapshot",
+            "title": "Revision Policy",
+            "default": "latest_snapshot"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run",
+          "serie",
+          "currency",
+          "requested_as_of_date",
+          "as_of_date",
+          "periods",
+          "tolerance_days",
+          "adjustments",
+          "calculated_at",
+          "calculation_date",
+          "latest_complete_date",
+          "cmf_spheres"
+        ],
+        "title": "FiResolvedTotalAttributes",
+        "description": "FI total returns from the derived cash build (FI_DISTRIBUTIONS_RESOLVED on)."
+      },
+      "FiResolvedTotalResource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "real_asset_returns",
+            "title": "Type",
+            "default": "real_asset_returns"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/FiResolvedTotalAttributes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "attributes"
+        ],
+        "title": "FiResolvedTotalResource"
+      },
+      "FiResolvedTotalResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FiResolvedTotalResource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FiDistributionMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "FiResolvedTotalResponse"
+      },
+      "FiSplitMeta": {
+        "properties": {
+          "split_adjusted": {
+            "type": "boolean",
+            "const": true,
+            "title": "Split Adjusted",
+            "default": true
+          },
+          "quota_splits": {
+            "items": {
+              "$ref": "#/components/schemas/FiQuotaSplitItem"
+            },
+            "type": "array",
+            "title": "Quota Splits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "quota_splits"
+        ],
+        "title": "FiSplitMeta",
+        "description": "Response metadata of FI price readers with ``FI_SPLIT_ADJUSTMENT`` on."
+      },
+      "FiSplitTotalResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FiTotalResource"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/FiSplitMeta"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "title": "FiSplitTotalResponse",
+        "description": "FI total returns with FI_SPLIT_ADJUSTMENT on: split-adjusted quotes and amounts."
+      },
+      "FiTotalAttributes": {
+        "properties": {
+          "run": {
+            "type": "string",
+            "title": "Run"
+          },
+          "serie": {
+            "type": "string",
+            "title": "Serie"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PESOS",
+                  "DOLAR",
+                  "UF"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "requested_as_of_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Requested As Of Date"
+          },
+          "as_of_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          },
+          "periods": {
+            "$ref": "#/components/schemas/FiTotalPeriods"
+          },
+          "valuation": {
+            "type": "string",
+            "const": "accounting",
+            "title": "Valuation",
+            "default": "accounting"
+          },
+          "method_version": {
+            "type": "string",
+            "const": "fi_total_cash_reinvestment_v1",
+            "title": "Method Version",
+            "default": "fi_total_cash_reinvestment_v1"
+          },
+          "return_basis": {
+            "type": "string",
+            "const": "total",
+            "title": "Return Basis",
+            "default": "total"
+          },
+          "unit": {
+            "type": "string",
+            "const": "decimal",
+            "title": "Unit",
+            "default": "decimal"
+          },
+          "source": {
+            "type": "string",
+            "const": "own",
+            "title": "Source",
+            "default": "own"
+          },
+          "quota_source": {
+            "type": "string",
+            "const": "cmf_valor_libro",
+            "title": "Quota Source",
+            "default": "cmf_valor_libro"
+          },
+          "factor_source": {
+            "type": "string",
+            "const": "reviewed_fi_distributions",
+            "title": "Factor Source",
+            "default": "reviewed_fi_distributions"
+          },
+          "event_verification": {
+            "type": "string",
+            "const": "per_period",
+            "title": "Event Verification",
+            "default": "per_period"
+          },
+          "reinvestment_policy": {
+            "type": "string",
+            "const": "theoretical_at_accounting_discount",
+            "title": "Reinvestment Policy",
+            "default": "theoretical_at_accounting_discount"
+          },
+          "continuation_policy": {
+            "type": "string",
+            "const": "unsupported",
+            "title": "Continuation Policy",
+            "default": "unsupported"
+          },
+          "fx_date_policy": {
+            "type": "string",
+            "const": "on_or_before_quota_date",
+            "title": "Fx Date Policy",
+            "default": "on_or_before_quota_date"
+          },
+          "fx_tolerance_days": {
+            "type": "integer",
+            "const": 7,
+            "title": "Fx Tolerance Days",
+            "default": 7
+          },
+          "uf_date_policy": {
+            "type": "string",
+            "const": "exact",
+            "title": "Uf Date Policy",
+            "default": "exact"
+          },
+          "tolerance_days": {
+            "type": "integer",
+            "maximum": 31,
+            "minimum": 0,
+            "title": "Tolerance Days"
+          },
+          "adjustments": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "distributions",
+                "exchanges",
+                "fx_to_clp",
+                "uf_deflation"
+              ]
+            },
+            "type": "array",
+            "title": "Adjustments"
+          },
+          "calculation_mode": {
+            "type": "string",
+            "const": "direct",
+            "title": "Calculation Mode",
+            "default": "direct"
+          },
+          "calculated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Calculated At"
+          },
+          "calculation_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Calculation Date"
+          },
+          "latest_complete_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Complete Date"
+          },
+          "cutoff_age_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff Age Days"
+          },
+          "cmf_spheres": {
+            "$ref": "#/components/schemas/CmfSpheres"
+          },
+          "revision_policy": {
+            "type": "string",
+            "const": "latest_revision",
+            "title": "Revision Policy",
+            "default": "latest_revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run",
+          "serie",
+          "currency",
+          "requested_as_of_date",
+          "as_of_date",
+          "periods",
+          "tolerance_days",
+          "adjustments",
+          "calculated_at",
+          "calculation_date",
+          "latest_complete_date",
+          "cmf_spheres"
+        ],
+        "title": "FiTotalAttributes"
+      },
+      "FiTotalPeriod": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "PESOS",
+                  "DOLAR"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "no_complete_cutoff",
+                  "no_closed_month",
+                  "missing_start_quote",
+                  "missing_end_quote",
+                  "invalid_start_quote",
+                  "invalid_end_quote",
+                  "stale_start_quote",
+                  "stale_end_quote",
+                  "unknown_currency",
+                  "currency_change",
+                  "known_discontinuity",
+                  "non_finite_return"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "unresolved_distribution",
+                  "distribution_coverage_incomplete",
+                  "missing_distribution_quote",
+                  "distribution_currency_mismatch",
+                  "distribution_quote_mismatch"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "outside_distribution_coverage",
+                  "no_listed_ticker",
+                  "blocked_distribution",
+                  "distribution_check_pending",
+                  "series_disabled",
+                  "distribution_build_missing",
+                  "distribution_build_stale",
+                  "distribution_build_outdated"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "target_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Start Date"
+          },
+          "target_end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target End Date"
+          },
+          "effective_start_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Start Date"
+          },
+          "effective_end_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective End Date"
+          },
+          "applied_events": {
+            "items": {
+              "$ref": "#/components/schemas/AppliedEvent"
+            },
+            "type": "array",
+            "title": "Applied Events"
+          },
+          "distribution_multiplier": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distribution Multiplier"
+          },
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/Coverage"
+            },
+            "type": "array",
+            "title": "Coverage"
+          },
+          "distribution_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distribution Reason"
+          },
+          "blocking_event_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocking Event Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "value",
+          "currency",
+          "status",
+          "reason",
+          "target_start_date",
+          "target_end_date",
+          "effective_start_date",
+          "effective_end_date"
+        ],
+        "title": "FiTotalPeriod"
+      },
+      "FiTotalPeriods": {
+        "properties": {
+          "1m": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "3m": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "6m": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "1y": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "ytd": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "3y_ann": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "5y_ann": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          },
+          "last_closed_month": {
+            "$ref": "#/components/schemas/FiTotalPeriod"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "1m",
+          "3m",
+          "6m",
+          "1y",
+          "ytd",
+          "3y_ann",
+          "5y_ann",
+          "last_closed_month"
+        ],
+        "title": "FiTotalPeriods"
+      },
+      "FiTotalResource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "real_asset_returns",
+            "title": "Type",
+            "default": "real_asset_returns"
+          },
+          "attributes": {
+            "$ref": "#/components/schemas/FiTotalAttributes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "attributes"
+        ],
+        "title": "FiTotalResource"
+      },
+      "FiTotalResponse": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/FiTotalResource"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "title": "FiTotalResponse"
       },
       "FundReturnAttributes": {
         "properties": {
@@ -4654,6 +6360,29 @@
       },
       "MarketAttributes": {
         "properties": {
+          "access_restriction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "administrator_only"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Restriction"
+          },
+          "access_restriction_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Restriction Source"
+          },
           "agf": {
             "anyOf": [
               {
@@ -5689,6 +7418,36 @@
         ],
         "title": "ScreenerResponse"
       },
+      "SeriesAccess": {
+        "properties": {
+          "access_restriction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "administrator_only"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Restriction"
+          },
+          "access_restriction_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Restriction Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SeriesAccess"
+      },
       "SeriesContinuity": {
         "properties": {
           "type": {
@@ -6311,6 +8070,26 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerifyCodeRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "VerifyCodeRequest"
       },
       "WatchlistRequest": {
         "properties": {

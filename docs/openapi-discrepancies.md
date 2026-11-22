@@ -1,10 +1,10 @@
 # Discrepancias observadas
 
-Inspección inicial el 26 de agosto de 2026; snapshot actualizado el 11 de octubre de 2026. Cuando hay diferencias, el snapshot OpenAPI de producción y el comportamiento observado de la API prevalecen.
+Inspección inicial el 26 de agosto de 2026; snapshot actualizado el 22 de noviembre de 2026. Cuando hay diferencias, el snapshot OpenAPI de producción y el comportamiento observado de la API prevalecen.
 
 ## Inventario escrito rezagado
 
-El inventario narrativo previo enumera 13 endpoints GET. El snapshot del 11 de octubre de 2026 contiene 39 rutas y 41 operaciones (el del 6 de septiembre tenía 34 y 36; el del 26 de agosto, 31 y 33). Entre las operaciones presentes en OpenAPI pero ausentes de ese inventario están:
+El inventario narrativo previo enumera 13 endpoints GET. El snapshot del 22 de noviembre de 2026 contiene 44 rutas y 46 operaciones (el del 11 de octubre tenía 39 y 41; el del 6 de septiembre, 34 y 36; el del 26 de agosto, 31 y 33). Entre las operaciones presentes en OpenAPI pero ausentes de ese inventario están:
 
 - `GET /api/real_assets/{asset_id}/expense_ratio/history`
 - `GET /api/market-summary`
@@ -13,9 +13,11 @@ El inventario narrativo previo enumera 13 endpoints GET. El snapshot del 11 de o
 - `GET /api/benchmarks/{family_rar}/prices`
 - `GET /api/reports/tac-changes`
 - `GET /api/key/info`
-- rutas de cuenta bajo `/api/auth`, `/api/me` y `/api/alerts`
+- rutas de cuenta bajo `/api/auth`, `/api/me` y `/api/alerts` (incluida `POST /api/auth/verify-code` desde el 22 de octubre de 2026)
 - desde el 6 de septiembre de 2026: `GET /api/real_assets/{asset_id}/returns`, `GET /api/compare` y `GET /api/screener`
 - desde el 8 de octubre de 2026: las cinco rutas `GET /api/fi/instruments…` de fondos de inversión y ETF
+- desde el 4 de noviembre de 2026: `GET /api/real_assets/{asset_id}/access-restriction`
+- desde el 14 de noviembre de 2026: `GET /api/reports/new-funds`, `GET /api/real_assets/{asset_id}/fact_sheet` y `GET /api/real_assets/{asset_id}/fact_sheet.pdf`
 
 El inventario narrativo por sí solo no representa el contrato completo; el snapshot OpenAPI es la fuente de verdad.
 
@@ -37,13 +39,13 @@ Las operaciones de cuenta no llevan `X-Api-Key` porque usan su propio contrato (
 
 ## Tags `Reports` e `Investment Funds` no declarados
 
-`GET /api/reports/tac-changes` lleva el tag `Reports`, que la lista `tags` del documento no incluye. `groupedOperations` conserva la operación y agrupa los tags no declarados después de los declarados, sin descripción; el home muestra "Sin descripción en el contrato." para esa área. `Fund Returns` tuvo el mismo problema en la primera publicación del 6 de septiembre de 2026 y el backend lo corrigió el mismo día.
+`GET /api/reports/tac-changes` y (desde el 14 de noviembre de 2026) `GET /api/reports/new-funds` llevan el tag `Reports`, que la lista `tags` del documento no incluye. `groupedOperations` conserva ambas operaciones y agrupa los tags no declarados después de los declarados, sin descripción; el home muestra "Sin descripción en el contrato." para esa área. `Fund Returns` tuvo el mismo problema en la primera publicación del 6 de septiembre de 2026 y el backend lo corrigió el mismo día.
 
 Desde el 8 de octubre de 2026 ocurre lo mismo con las cinco rutas `/api/fi/instruments…`, que llevan el tag `Investment Funds`. El home las muestra en esa área con "Sin descripción en el contrato." hasta que el backend declare el tag.
 
 ## Respuestas `503` declaradas parcialmente
 
-`GET /api/all-funds`, `GET /api/real_assets/{asset_id}/returns`, `GET /api/compare` y `GET /api/screener` declaran `503`; el resto de las operaciones protegidas siguen sin declararlo aunque el middleware puede producirlo. La guía de cuotas describe el comportamiento general.
+`GET /api/all-funds`, `GET /api/real_assets/{asset_id}/returns`, `GET /api/compare`, `GET /api/screener`, `GET /api/agf_stats/evolution`, `GET /api/real_assets/{asset_id}/days`, `GET /api/real_assets/{asset_id}/fact_sheet`, `GET /api/real_assets/{asset_id}/fact_sheet.pdf` y `GET /api/reports/new-funds` declaran `503`; el resto de las operaciones protegidas siguen sin declararlo aunque el middleware puede producirlo. La guía de cuotas describe el comportamiento general.
 
 ## Campos de `/api/all-funds` sin schema
 
@@ -65,9 +67,11 @@ Las cinco operaciones `GET /api/fi/instruments…` declaran `200` con `schema: {
 
 `GET /api/asset_providers` declara `200` y `422`. Con `scope=all` también puede responder `503` cuando el servicio de fondos de inversión no está disponible; ese código no figura en el contrato.
 
-## `asset_id` como string
+## `asset_id` como string (y excepción en `/access-restriction`)
 
-Las cinco rutas `/api/real_assets/{asset_id}/*` declaran desde el 8 de octubre de 2026 `asset_id` como `string` con un `pattern` que acepta un número de hasta 10 dígitos o un UUID. Antes era `integer` (en `/returns`, con rango 0 a 4.294.967.295). El `pattern` admite hasta 9.999.999.999, pero `/returns` sigue rechazando con `422` los valores sobre 4.294.967.295 y las demás rutas responden `404`. El playground ya no sugiere teclado numérico para ese parámetro.
+Las siete rutas `/api/real_assets/{asset_id}/*` compartidas con fondos de inversión y ETF (`/days`, `/returns`, `/expense_ratio`, `/expense_ratio/history`, `/risk_metrics`, `/fact_sheet` y `/fact_sheet.pdf`) declaran `asset_id` como `string` con un `pattern` que acepta un número de hasta 10 dígitos o un UUID. El `pattern` admite hasta 9.999.999.999, pero `/returns` sigue rechazando con `422` los valores sobre 4.294.967.295 y las demás rutas responden `404`.
+
+En cambio, `GET /api/real_assets/{asset_id}/access-restriction` (solo fondos mutuos) declara `asset_id` como `integer` y no declara el `404` que produce para IDs desconocidos. Entre las rutas `/api/real_assets/*`, el playground aplica teclado numérico únicamente a esa y no a las siete con `asset_id` de tipo `string`.
 
 ## Descripción de `/api/all-funds` en inglés
 
@@ -76,3 +80,19 @@ Desde el 8 de octubre de 2026 la descripción de `GET /api/all-funds` en OpenAPI
 ## `Cache-Control` en respuestas autenticadas
 
 Las respuestas autenticadas, incluidas las de `/api/fi/*`, llevan `Cache-Control: private, no-store, max-age=0`. El contrato no lo declara.
+
+## Cabeceras de `fact_sheet.pdf` no expuestas por CORS
+
+`GET /api/real_assets/{asset_id}/fact_sheet.pdf` declara la cabecera `X-Fact-Sheet-Sent-At` en OpenAPI y devuelve además `Content-Disposition: inline; filename="folleto-….pdf"`. Sin embargo, la configuración CORS del backend solo expone `Retry-After` y `X-RateLimit-*`, por lo que clientes en navegador (incluido el playground) no pueden leer `X-Fact-Sheet-Sent-At` ni el nombre de archivo de `Content-Disposition` hasta que el backend los agregue a `Access-Control-Expose-Headers`.
+
+## Ejemplos de `fact_sheet` sin schema y omisión de campos `null`
+
+`GET /api/real_assets/{asset_id}/fact_sheet` declara `200` con `schema: {}` y tres ejemplos bajo `examples` (`default`, `cached_only` y `cached_only_without_cache`). En el ejemplo `cached_only_without_cache` publicado por OpenAPI no figuran los campos `available: null`, `checkedAt: null` y `stale: null` que el backend sí devuelve en runtime y describe en el texto de la operación. La referencia muestra los tres ejemplos tal como vienen en el contrato.
+
+## Campos de restricción de acceso y splits sin schema en rutas con `schema: {}`
+
+`access_restriction` y `access_restriction_source` están declarados en `SeriesAccess` y `MarketAttributes` (`/api/compare` y `/api/screener`), pero las respuestas `200` de `/api/all-funds`, `/api/conceptual_assets/{concept_id}/real_assets` y `/api/reports/tac-changes` siguen declarando `schema: {}` sin reflejar esos campos ni tampoco `split_adjusted` / `quota_splits` en filas de fondos de inversión y ETF de `/api/all-funds`. De modo similar, `/api/reports/new-funds` y `/api/agf_stats/ranking` declaran `schema: {}`, aunque sus ejemplos `200` sí incluyen `meta.total` y `series_count`.
+
+## `422` de `/days` sin `HTTPValidationError`
+
+Desde la incorporación de `return_basis` en `GET /api/real_assets/{asset_id}/days`, la respuesta `422` solo declara una descripción textual ("Fecha o modo inválido; total sólo admite FI") y dejó de declarar el schema `HTTPValidationError` en OpenAPI.

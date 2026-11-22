@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { openApiDocument } from "./document";
-import { accessLabel, curlExample, groupedOperations, isNumericParameter, listOperations, parameterDefault, parameterOptions, parameterType } from "./operations";
+import { accessLabel, curlExample, groupedOperations, isBooleanParameter, isNumericParameter, listOperations, parameterDefault, parameterOptions, parameterType } from "./operations";
 
 describe("OpenAPI reference", () => {
   it("builds navigation by real tags without losing operations", () => {
     const operations = listOperations(openApiDocument);
     const grouped = groupedOperations(openApiDocument).flatMap((group) => group.operations);
-    expect(operations).toHaveLength(41);
-    expect(Object.keys(openApiDocument.paths)).toHaveLength(39);
+    expect(operations).toHaveLength(46);
+    expect(Object.keys(openApiDocument.paths)).toHaveLength(44);
     expect(grouped).toHaveLength(operations.length);
     expect(operations.some((item) => item.path === "/api/market-summary")).toBe(true);
   });
@@ -87,6 +87,48 @@ describe("OpenAPI reference", () => {
     const parameter = listOperations(openApiDocument).find((item) => item.path === "/api/all-funds")!.parameters.find((item) => item.name === "vehicle")!;
     expect(parameterOptions(parameter.schema)).toEqual(["mutual_fund", "etf", "investment_fund", "all"]);
     expect(parameterDefault(parameter.schema)).toBe("mutual_fund");
+  });
+
+  it("exposes fact sheets, access restriction, new-funds report and verify-code operations", () => {
+    const operations = listOperations(openApiDocument);
+    const findOp = (method: string, path: string) => operations.find((item) => item.method === method && item.path === path);
+
+    for (const path of [
+      "/api/real_assets/{asset_id}/fact_sheet",
+      "/api/real_assets/{asset_id}/fact_sheet.pdf",
+      "/api/real_assets/{asset_id}/access-restriction",
+      "/api/reports/new-funds",
+    ]) {
+      const op = findOp("get", path);
+      expect(op).toBeDefined();
+      expect(op?.operation.security).toEqual([{ "X-Api-Key": [] }]);
+    }
+
+    const verifyCode = findOp("post", "/api/auth/verify-code");
+    expect(verifyCode).toBeDefined();
+    expect(verifyCode?.operation.security).toBeUndefined();
+
+    const reportsGroup = groupedOperations(openApiDocument).find((item) => item.tag === "Reports");
+    expect(reportsGroup?.operations.map((item) => item.path).toSorted()).toEqual([
+      "/api/reports/new-funds",
+      "/api/reports/tac-changes",
+    ]);
+  });
+
+  it("detects boolean parameters and new days/fact_sheet/restricted query parameters", () => {
+    const operations = listOperations(openApiDocument);
+    const paramOf = (path: string, name: string) => operations.find((item) => item.path === path)!.parameters.find((parameter) => parameter.name === name)!;
+
+    expect(isBooleanParameter(paramOf("/api/real_assets/{asset_id}/fact_sheet", "cached_only").schema)).toBe(true);
+    expect(parameterDefault(paramOf("/api/real_assets/{asset_id}/fact_sheet", "cached_only").schema)).toBe("false");
+    expect(isBooleanParameter(paramOf("/api/all-funds", "include_restricted").schema)).toBe(true);
+    expect(isBooleanParameter(paramOf("/api/fi/instruments", "is_etf").schema)).toBe(true);
+    expect(isBooleanParameter(paramOf("/api/all-funds", "vehicle").schema)).toBe(false);
+
+    expect(parameterType(paramOf("/api/real_assets/{asset_id}/days", "to_date").schema)).toBe("string | null");
+    expect(parameterOptions(paramOf("/api/real_assets/{asset_id}/days", "return_basis").schema)).toEqual(["price", "total"]);
+    expect(isNumericParameter(paramOf("/api/real_assets/{asset_id}/access-restriction", "asset_id").schema)).toBe(true);
+    expect(isNumericParameter(paramOf("/api/real_assets/{asset_id}/fact_sheet", "asset_id").schema)).toBe(false);
   });
 
   it("marks the health endpoint as public and data endpoints as protected", () => {

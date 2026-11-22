@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,12 +35,16 @@ type PlaygroundState =
   | { status: "success"; response: PlaygroundResponse }
   | { status: "error"; message: string };
 
+type PlaygroundResponseBody =
+  | Readonly<{ kind: "text"; content: string }>
+  | Readonly<{ kind: "binary"; contentType: string; sizeBytes: number; objectUrl: string; filename: string }>;
+
 type PlaygroundResponse = Readonly<{
   status: number;
   statusText: string;
   durationMs: number;
   headers: Readonly<Record<string, string>>;
-  body: string;
+  body: PlaygroundResponseBody;
 }>;
 
 export function buildPlaygroundRequest(endpoint: PlaygroundEndpoint, pathValues: Readonly<Record<string, string>>, queryValues: Readonly<Record<string, string>>): string {
@@ -49,7 +53,46 @@ export function buildPlaygroundRequest(endpoint: PlaygroundEndpoint, pathValues:
   return `https://api.buscafondos.com${path}${query.size > 0 ? `?${query.toString()}` : ""}`;
 }
 
-const RELEVANT_HEADERS = ["content-type", "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset", "retry-after"] as const;
+const RELEVANT_HEADERS = [
+  "content-type",
+  "content-disposition",
+  "x-fact-sheet-sent-at",
+  "x-ratelimit-limit",
+  "x-ratelimit-remaining",
+  "x-ratelimit-reset",
+  "retry-after",
+] as const;
+
+function baseContentType(value: string | null): string {
+  return (value ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
+function isBinaryContentType(value: string | null): boolean {
+  const mime = baseContentType(value);
+  return mime === "application/pdf" || mime === "application/octet-stream";
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/**
+ * Content-Disposition is not in the API's CORS Access-Control-Expose-Headers, so browsers
+ * usually return null for it; the fallback name includes the requested asset_id so
+ * downloads of different series do not collide.
+ */
+function extractFilename(contentDisposition: string | null, endpointPath: string, contentType: string, pathValues: Readonly<Record<string, string>>): string {
+  const quoted = /filename="([^"]+)"/i.exec(contentDisposition ?? "")?.[1];
+  const bare = /filename=([^;\s]+)/i.exec(contentDisposition ?? "")?.[1];
+  const candidate = (quoted ?? bare)?.replace(/^.*[/\\]/, "").trim();
+  if (candidate) return candidate;
+  const assetId = (pathValues.asset_id ?? "").trim().replace(/[^A-Za-z0-9_-]/g, "");
+  const suffix = assetId ? `-${assetId}` : "";
+  if (contentType === "application/pdf" || endpointPath.endsWith(".pdf")) return `folleto${suffix}.pdf`;
+  return `respuesta${suffix}.bin`;
+}
 
 function isRequiredParameterMissing(parameter: PlaygroundParameter, values: Readonly<Record<string, string>>): boolean {
   return parameter.required && !values[parameter.name]?.trim();
@@ -99,6 +142,12 @@ export function Playground({ endpoints }: { readonly endpoints: readonly Playgro
   const [queryValues, setQueryValues] = useState<Readonly<Record<string, string>>>({});
   const [state, setState] = useState<PlaygroundState>({ status: "idle" });
   const endpoint = useMemo(() => endpoints.find((item) => item.id === endpointId) ?? endpoints[0], [endpointId, endpoints]);
+  const binaryObjectUrl = state.status === "success" && state.response.body.kind === "binary" ? state.response.body.objectUrl : undefined;
+
+  useEffect(() => {
+    if (!binaryObjectUrl) return;
+    return () => { URL.revokeObjectURL(binaryObjectUrl); };
+  }, [binaryObjectUrl]);
 
   if (!endpoint) return <p>El snapshot OpenAPI no contiene endpoints GET.</p>;
 
@@ -143,13 +192,23 @@ export function Playground({ endpoints }: { readonly endpoints: readonly Playgro
         headers: selectedEndpoint.protected ? { "X-Api-Key": apiKey.trim() } : undefined,
         cache: "no-store",
       });
-      const text = await response.text();
-      let body = text;
-      try { body = JSON.stringify(JSON.parse(text) as unknown, null, 2); } catch { /* Plain text is rendered as received. */ }
       const headers = Object.fromEntries(RELEVANT_HEADERS.flatMap((name) => {
         const value = response.headers.get(name);
         return value ? [[name, value]] : [];
       }));
+      const contentTypeHeader = response.headers.get("content-type");
+      let body: PlaygroundResponseBody;
+      if (isBinaryContentType(contentTypeHeader)) {
+        const blob = await response.blob();
+        const contentType = baseContentType(contentTypeHeader) || blob.type || "application/octet-stream";
+        const filename = extractFilename(response.headers.get("content-disposition"), selectedEndpoint.path, contentType, pathValues);
+        body = { kind: "binary", contentType, sizeBytes: blob.size, objectUrl: URL.createObjectURL(blob), filename };
+      } else {
+        const text = await response.text();
+        let formatted = text;
+        try { formatted = JSON.stringify(JSON.parse(text) as unknown, null, 2); } catch { /* Plain text is rendered as received. */ }
+        body = { kind: "text", content: formatted };
+      }
       setState({ status: "success", response: { status: response.status, statusText: response.statusText, durationMs: Math.round(performance.now() - startedAt), headers, body } });
     } catch {
       setState({ status: "error", message: "El request falló antes de recibir respuesta (red, CORS o bloqueo del navegador). Revisa la consola del navegador." });
@@ -173,7 +232,36 @@ export function Playground({ endpoints }: { readonly endpoints: readonly Playgro
         {state.status === "idle" ? <div className="empty-response"><p>Configura el request y presiona “Enviar request”.</p></div> : null}
         {state.status === "loading" ? <div className="loading-response"><span /> Esperando respuesta…</div> : null}
         {state.status === "error" ? <div className="response-error" role="alert">{state.message}</div> : null}
-        {state.status === "success" ? <div className="response-data"><div className="response-meta"><strong data-ok={state.response.status < 400}>{state.response.status} {state.response.statusText}</strong><span>{state.response.durationMs} ms</span></div>{Object.keys(state.response.headers).length > 0 ? <dl>{Object.entries(state.response.headers).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl> : null}<CodeExample title="Body" language="json" code={state.response.body} /></div> : null}
+        {state.status === "success" ? (
+          <div className="response-data">
+            <div className="response-meta">
+              <strong data-ok={state.response.status < 400}>{state.response.status} {state.response.statusText}</strong>
+              <span>{state.response.durationMs} ms</span>
+            </div>
+            {Object.keys(state.response.headers).length > 0 ? (
+              <dl>
+                {Object.entries(state.response.headers).map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+              </dl>
+            ) : null}
+            {state.response.body.kind === "text" ? (
+              <CodeExample title="Body" language="json" code={state.response.body.content} />
+            ) : (
+              <div className="binary-response">
+                <p>Respuesta binaria (<code>{state.response.body.contentType}</code> · {formatByteSize(state.response.body.sizeBytes)}).</p>
+                <div className="playground-actions">
+                  <Button asChild size="sm">
+                    <a href={state.response.body.objectUrl} target="_blank" rel="noopener noreferrer">
+                      {state.response.body.contentType === "application/pdf" ? "Abrir PDF" : "Abrir archivo"}
+                    </a>
+                  </Button>
+                  <Button asChild size="sm" variant="outline">
+                    <a href={state.response.body.objectUrl} download={state.response.body.filename}>Descargar</a>
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : null}
       </section>
     </div>
   );

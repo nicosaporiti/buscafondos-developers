@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import { Playground, type PlaygroundEndpoint, type PlaygroundParameter } from "@/components/playground";
 import { openApiDocument } from "@/lib/openapi/document";
-import { isApiKeyProtected, isNumericParameter, listOperations, parameterDefault, parameterOptions } from "@/lib/openapi/operations";
+import { isApiKeyProtected, isBooleanParameter, isNumericParameter, listOperations, parameterDefault, parameterOptions } from "@/lib/openapi/operations";
 import type { OpenApiParameter } from "@/lib/openapi/schema";
 
 export const metadata: Metadata = { title: "Playground", description: "Requests GET a la API de BuscaFondos desde el navegador. La key no pasa por el portal.", alternates: { canonical: "/playground" }, robots: { index: false, follow: false } };
 
 function playgroundParameter(parameter: OpenApiParameter, required: boolean): PlaygroundParameter {
+  const options = parameterOptions(parameter.schema, openApiDocument) ?? (isBooleanParameter(parameter.schema) ? ["true", "false"] : undefined);
   return {
     name: parameter.name,
     required,
     description: parameter.description,
-    options: parameterOptions(parameter.schema, openApiDocument),
+    options,
     defaultValue: parameterDefault(parameter.schema),
     numeric: isNumericParameter(parameter.schema),
   };

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ApiReference } from "./api-reference";
 
@@ -50,5 +50,29 @@ describe("API reference rendering", () => {
 
     expect(within(operation).getByRole("heading", { name: "200 Successful Response", level: 5 })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { name: "Article107DetailResponse", level: 3 })).not.toHaveLength(0);
+  });
+
+  it("renders plural response examples, declared response headers and PDF responses", () => {
+    render(<ApiReference />);
+    const headingPath = (path: string) => screen.getAllByText(path).find((element) => element.closest(".operation-heading"));
+
+    const factSheetOperation = headingPath("/api/real_assets/{asset_id}/fact_sheet")?.closest("article");
+    if (!factSheetOperation) throw new Error("Missing expected GET /api/real_assets/{asset_id}/fact_sheet operation");
+    const factSheet = within(factSheetOperation);
+    fireEvent.click(factSheet.getByRole("button", { name: /^200 / }));
+    expect(factSheet.getByText(/Ejemplo · Sin cached_only/)).toBeInTheDocument();
+    expect(factSheet.getByText(/Ejemplo · cached_only=true con índice en caché/)).toBeInTheDocument();
+    expect(factSheet.getByText(/Ejemplo · cached_only=true sin índice en caché/)).toBeInTheDocument();
+
+    const factSheetPdfOperation = headingPath("/api/real_assets/{asset_id}/fact_sheet.pdf")?.closest("article");
+    if (!factSheetPdfOperation) throw new Error("Missing expected GET /api/real_assets/{asset_id}/fact_sheet.pdf operation");
+    const factSheetPdf = within(factSheetPdfOperation);
+    fireEvent.click(factSheetPdf.getByRole("button", { name: /^200 / }));
+    expect(factSheetPdf.getByText("Cabeceras declaradas")).toBeInTheDocument();
+    expect(factSheetPdf.getByText("X-Fact-Sheet-Sent-At")).toBeInTheDocument();
+    expect(factSheetPdf.getByText(/Documento binario PDF/)).toBeInTheDocument();
+
+    expect(headingPath("/api/reports/new-funds")).toBeDefined();
+    expect(headingPath("/api/real_assets/{asset_id}/access-restriction")).toBeDefined();
   });
 });
