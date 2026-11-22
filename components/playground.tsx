@@ -250,11 +250,6 @@ export function Playground({ endpoints }: { readonly endpoints: readonly Playgro
                 <p>Respuesta binaria (<code>{state.response.body.contentType}</code> · {formatByteSize(state.response.body.sizeBytes)}).</p>
                 <div className="playground-actions">
                   <Button asChild size="sm">
-                    <a href={state.response.body.objectUrl} target="_blank" rel="noopener noreferrer">
-                      {state.response.body.contentType === "application/pdf" ? "Abrir PDF" : "Abrir archivo"}
-                    </a>
-                  </Button>
-                  <Button asChild size="sm" variant="outline">
                     <a href={state.response.body.objectUrl} download={state.response.body.filename}>Descargar</a>
                   </Button>
                 </div>

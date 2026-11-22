@@ -180,7 +180,7 @@ describe("playground parameter metadata", () => {
     expect(await playground.findByText(/Respuesta binaria/)).toBeInTheDocument();
     expect(createObjectUrlSpy).toHaveBeenCalledOnce();
     expect(playground.getByText("2026-10-19")).toBeInTheDocument();
-    expect(playground.getByRole("link", { name: "Abrir PDF" })).toHaveAttribute("href", "blob:fact-sheet-test");
+    expect(playground.queryByRole("link", { name: /Abrir/ })).not.toBeInTheDocument();
     const downloadLink = playground.getByRole("link", { name: "Descargar" });
     expect(downloadLink).toHaveAttribute("href", "blob:fact-sheet-test");
     expect(downloadLink).toHaveAttribute("download", "folleto-9570-2-A.pdf");
