@@ -3,11 +3,11 @@ import { Callout } from "@/components/callout"
 
 # Primer request
 
-Registro, verificación de la key y primera consulta a un endpoint de datos.
+Registra una clave, verifícala y consulta fondos por REST. Si quieres conectar un agente, puedes [probar MCP sin clave](/mcp).
 
 ## 1. Obtén la API key
 
-Solicita una key gratuita en [api.buscafondos.com/register](https://api.buscafondos.com/register). La key queda en el tier `free`, con **300 requests/día** ([límites por tier](/quotas-errors#limites-por-tier)). Tras verificar el email, la key se muestra **una sola vez**; el backend conserva únicamente su hash. Guárdala en el gestor de secretos de tu entorno.
+Solicita una key gratuita en [api.buscafondos.com/register](https://api.buscafondos.com/register). La key queda en el tier `free`, con **300 unidades al día compartidas entre REST y MCP** ([límites por tier](/quotas-errors#limites-por-tier)). Abre el enlace del email dentro de 15 minutos y confirma la emisión. La clave se muestra **una sola vez**. Guárdala en el gestor de secretos de tu entorno.
 
 <Callout title="No la incluyas en el código fuente" tone="warning">Léela desde una variable de entorno del servidor. No la expongas en variables públicas del bundle, repositorios ni capturas de pantalla.</Callout>
 
@@ -16,13 +16,20 @@ Solicita una key gratuita en [api.buscafondos.com/register](https://api.buscafon
 <CodeExample title="curl" language="bash" code={`curl https://api.buscafondos.com/api/key/info \\
   -H "X-Api-Key: $BUSCAFONDOS_API_KEY"`} />
 
-`/api/key/info` devuelve tier, cuota diaria y consumo del día. Esta llamada no descuenta cuota.
+En `data.attributes`, revisa `tier`, `daily_quota` y `requests_today`. Esta última cifra incluye las unidades de MCP para claves con cuota. Verificar la clave es gratis.
 
 ## 3. Consulta fondos
 
-<CodeExample title="JavaScript / TypeScript" language="typescript" code={`const response = await fetch(
+Elige uno de estos ejemplos. Cada consulta REST de datos consume una unidad. Para una aplicación automatizada, identifica tu cliente con un `User-Agent` que incluya tu URL o email de contacto.
+
+<CodeExample title="TypeScript (Node.js)" language="typescript" code={`const response = await fetch(
   "https://api.buscafondos.com/api/all-funds?category=money_market",
-  { headers: { "X-Api-Key": process.env.BUSCAFONDOS_API_KEY! } },
+  {
+    headers: {
+      "X-Api-Key": process.env.BUSCAFONDOS_API_KEY!,
+      "User-Agent": "MiAplicacion/1.0 (+https://example.com/contacto)",
+    },
+  },
 );
 
 if (!response.ok) {
@@ -37,7 +44,10 @@ import requests
 response = requests.get(
     "https://api.buscafondos.com/api/all-funds",
     params={"category": "money_market"},
-    headers={"X-Api-Key": os.environ["BUSCAFONDOS_API_KEY"]},
+    headers={
+        "X-Api-Key": os.environ["BUSCAFONDOS_API_KEY"],
+        "User-Agent": "MiAplicacion/1.0 (+https://example.com/contacto)",
+    },
     timeout=20,
 )
 response.raise_for_status()
@@ -45,13 +55,11 @@ payload = response.json()`} />
 
 ## Comprobar conectividad sin key
 
-`GET /health` es el único endpoint público. Respuesta capturada el 26 de agosto de 2026:
+Prueba [`GET /health`](https://api.buscafondos.com/health) sin credenciales. La fecha y el total de registros cambian con cada actualización.
 
-<CodeExample title="GET /health · 200 OK" language="json" code={`{
-  "status": "ok",
-  "last_scraped_date": "2026-08-25",
-  "total_records": 4913905
-}`} />
+<CodeExample title="curl" language="bash" code={`curl https://api.buscafondos.com/health`} />
+
+Comprueba `status`, `last_scraped_date` y `total_records`. Para interpretar las fechas de corte, consulta [Estado y soporte](/status-support).
 
 Los ejemplos de respuesta de la [referencia API](/reference) provienen del snapshot OpenAPI del backend y se actualizan con él.
 

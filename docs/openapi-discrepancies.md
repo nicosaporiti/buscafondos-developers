@@ -1,6 +1,13 @@
 # Discrepancias observadas
 
-Inspección inicial el 26 de agosto de 2026; snapshot actualizado el 22 de noviembre de 2026. Cuando hay diferencias, el snapshot OpenAPI de producción y el comportamiento observado de la API prevalecen.
+El 15 de diciembre de 2026 se volvió a descargar el OpenAPI de producción. Coincide con el snapshot del 22 de noviembre de 2026. Las 44 rutas y 46 operaciones describen REST. La [política de uso](https://api.buscafondos.com/policy) y las herramientas de MCP cubren comportamientos adicionales.
+
+## Cuotas y MCP fuera del contrato REST
+
+- El snapshot omite el límite por IP, las cuotas por tier, los avisos por correo y el acceso anónimo a MCP. El portal explica estos límites en [Cuotas y errores](../content/quotas-errors.mdx) y [Servidor MCP](../content/mcp.mdx).
+- `GET /api/key/info` no define el esquema de `data.attributes`. Desde el 13 de diciembre, `requests_today` de una clave con cuota incluye las unidades de REST y MCP. Una sola llamada MCP puede consumir varias unidades. Si el contador falla, el campo puede ser `null`.
+- `/mcp` se descubre por el protocolo MCP. Sus errores de herramienta pueden llegar con HTTP `200` e `isError: true`. La referencia y el playground mantienen el inventario REST.
+- El catálogo por administradora conserva el mismo ejemplo en OpenAPI. Desde el 28 de noviembre, la moneda y la categoría se leen del último corte publicable o de la última observación del fondo si falta en ese corte.
 
 ## Inventario escrito rezagado
 
@@ -51,13 +58,9 @@ Desde el 8 de octubre de 2026 ocurre lo mismo con las cinco rutas `/api/fi/instr
 
 Desde el 2 de octubre de 2026, `GET /api/all-funds` incluye `price_as_of_date` y `seriesContinuity` en cada fila. El `200` sigue declarando `schema: {}` y el ejemplo publicado no muestra esos campos. El changelog los describe; la referencia generada no los infiere. `SeriesContinuity` sí está declarado como modelo porque lo usa `MarketAttributes` (`/api/compare` y `/api/screener`).
 
-## Límites por tier fuera del contrato
-
-OpenAPI no declara las cuotas por tier (`free`, `institutional`, `internal`) ni el límite por IP. El portal las documenta en la guía de cuotas a partir de la política de uso y de la configuración del backend vigente desde el 1 de octubre de 2026 (`free` = 300 requests/día). Las keys pueden tener cuotas asignadas distintas; la fuente autoritativa para cada key es `X-RateLimit-Limit` o `GET /api/key/info`.
-
 ## Rutas de fondos de inversión sin schema ni ejemplo
 
-Las cinco operaciones `GET /api/fi/instruments…` declaran `200` con `schema: {}` y sin ejemplo, a diferencia de `/api/all-funds`, que al menos publica un ejemplo. Tampoco declaran el `404` de instrumento no publicado, el `400` de `month` mal formado en las rutas de cartera ni el `503` que producen cuando el servicio de fondos de inversión no está disponible. Los `422` del rango de fechas invertido en `/prices` y de `return_basis=total` en `/returns` devuelven `{"detail": "…"}` como texto, no el `HTTPValidationError` declarado. Sus respuestas usan `data` y `meta`, pero no siguen JSON:API de forma uniforme: catálogo, detalle y precios entregan objetos planos (el catálogo con `id`, sin `type` ni `attributes`), y las rutas de cartera entregan `type` y `attributes` sin `id`. El changelog del 8 de octubre de 2026 describe los campos a partir del código del backend; la referencia generada no los infiere.
+Las cinco operaciones `GET /api/fi/instruments…` declaran `200` con `schema: {}` y sin ejemplo, a diferencia de `/api/all-funds`, que al menos publica un ejemplo. Tampoco declaran el `404` de instrumento no publicado, el `400` de `month` mal formado en las rutas de cartera ni el `503` que producen cuando el servicio de fondos de inversión no está disponible. Un rango de fechas invertido en `/prices` produce `422` con `detail` de tipo texto, aunque el contrato declara `HTTPValidationError`. Cuando se aplica el ajuste por divisiones, `/prices` conserva `close` y agrega `adjusted_close`, `meta.split_adjusted` y `meta.quota_splits`. Sus respuestas usan `data` y `meta`, pero no siguen JSON:API de forma uniforme: catálogo, detalle y precios entregan objetos planos (el catálogo con `id`, sin `type` ni `attributes`), y las rutas de cartera entregan `type` y `attributes` sin `id`. El changelog del 8 de octubre de 2026 describe los campos a partir del código del backend; la referencia generada no los infiere.
 
 ## Variantes de `/api/all-funds` por vehículo sin schema
 
@@ -93,6 +96,8 @@ Las respuestas autenticadas, incluidas las de `/api/fi/*`, llevan `Cache-Control
 
 `access_restriction` y `access_restriction_source` están declarados en `SeriesAccess` y `MarketAttributes` (`/api/compare` y `/api/screener`), pero las respuestas `200` de `/api/all-funds`, `/api/conceptual_assets/{concept_id}/real_assets` y `/api/reports/tac-changes` siguen declarando `schema: {}` sin reflejar esos campos ni tampoco `split_adjusted` / `quota_splits` en filas de fondos de inversión y ETF de `/api/all-funds`. De modo similar, `/api/reports/new-funds` y `/api/agf_stats/ranking` declaran `schema: {}`, aunque sus ejemplos `200` sí incluyen `meta.total` y `series_count`.
 
-## `422` de `/days` sin `HTTPValidationError`
+## Respuestas `422` de `/returns` y `/days`
+
+`GET /api/real_assets/{asset_id}/returns` describe el `422` solo para fechas inválidas o futuras. Para FI y ETF, `return_basis=total` admite `valuation=accounting`. Combinarlo con otra valoración puede producir `422` con `detail` de tipo texto. Si el modo solicitado está deshabilitado, responde `503`.
 
 Desde la incorporación de `return_basis` en `GET /api/real_assets/{asset_id}/days`, la respuesta `422` solo declara una descripción textual ("Fecha o modo inválido; total sólo admite FI") y dejó de declarar el schema `HTTPValidationError` en OpenAPI.

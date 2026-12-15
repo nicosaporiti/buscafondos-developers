@@ -4,16 +4,18 @@ import { Callout } from "@/components/callout"
 
 ## Health check
 
-[api.buscafondos.com/health](https://api.buscafondos.com/health) devuelve el estado del servicio, la última fecha scrapeada (`last_scraped_date`) y el total de registros. No requiere API key.
+[api.buscafondos.com/health](https://api.buscafondos.com/health) devuelve el estado del servicio, la última fecha de extracción (`last_scraped_date`) y el total de registros. No requiere API key.
 
-No existe página de incidentes ni SLA publicado. Un `status: ok` confirma que el servicio responde; no garantiza que todos los datos tengan la misma fecha.
+No existe página de incidentes ni SLA publicado. Un `status: ok` confirma que el servicio responde. Los datos pueden tener fechas de corte distintas.
+
+En [MCP](/mcp), `get_api_status` consume una unidad e incluye en `freshness` las fechas de la última cuota publicada y del corte de rentabilidades. Si aparece `freshness_error`, el estado básico sigue disponible. Para FI y ETF, revisa también `price_status` y `price_as_of_date` de cada fila de [`GET /api/all-funds`](/reference#get-api-all-funds).
 
 ## Soporte técnico
 
 Escribe a [api@buscafondos.com](mailto:api@buscafondos.com) para reportar problemas reproducibles del contrato o de los datos, consultar por cuotas o solicitar un tier distinto. El backend no es de código abierto; este correo es el único canal técnico.
 
-<Callout title="Solicitar más cuota">El tier `free` permite 300 requests/día ([límites por tier](/quotas-errors#limites-por-tier)). Si necesitas más, indica en el correo tu **requerimiento** (requests diarias estimadas, endpoints y frecuencia) y tu **justificación** (caso de uso y por qué la cuota `free` no alcanza). Incluye el email con el que registraste la key, nunca la key.</Callout>
+<Callout title="Solicitar más cuota">El tier `free` permite 300 unidades al día por defecto entre REST y MCP ([límites por tier](/quotas-errors#limites-por-tier)). Si necesitas más, indica en el correo tu **requerimiento** (unidades diarias estimadas, endpoints o herramientas y frecuencia) y tu **justificación** (caso de uso y por qué la cuota `free` no alcanza). Incluye el email con el que registraste la key, nunca la key.</Callout>
 
-<Callout title="Qué incluir en un reporte">Ruta, parámetros, código de estado, hora aproximada y `operationId` si aplica. Elimina la API key y cualquier header de autenticación antes de enviar.</Callout>
+<Callout title="Qué incluir en un reporte">Indica la hora aproximada, ruta o herramienta, parámetros mínimos y código HTTP. En REST agrega el `operationId` si lo conoces. En MCP incluye `isError` y el código de herramienta. Elimina credenciales, identificadores de sesión y datos personales.</Callout>
 
 Para temas del producto BuscaFondos, no de la API, usa los canales indicados en la [política de uso](https://api.buscafondos.com/policy).

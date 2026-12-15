@@ -58,7 +58,7 @@ export default function HomePage() {
       <section className="home-opening container grid-12" aria-labelledby="home-title">
         <div className="opening-claim span-7">
           <h1 id="home-title" className="display">API de fondos mutuos chilenos.</h1>
-          <p className="lede">Valores cuota diarios, TAC, métricas de riesgo, carteras y estadísticas de administradoras, construidos a partir de la información pública de la CMF. Incluye fondos de inversión y ETF con valores libro CMF. Autenticación por header, respuestas JSON.</p>
+          <p className="lede">Valores cuota diarios, TAC, métricas de riesgo, carteras y estadísticas de administradoras, construidos a partir de la información pública de la CMF. Incluye fondos de inversión y ETF con valores libro CMF. Consulta los datos por REST o conecta un agente al servidor MCP.</p>
           <div className="actions">
             <Button asChild size="lg"><Link href={siteConfig.registerUrl}>Obtener API key</Link></Button>
             <Button asChild size="lg" variant="outline"><Link href="/quickstart">Leer quickstart <ArrowIcon /></Link></Button>
@@ -66,7 +66,7 @@ export default function HomePage() {
         </div>
         <div className="opening-proof span-5">
           <CodeExample code={curlExample} language="bash" title="Primer request" />
-          <p className="caption">Los endpoints de datos requieren el header X-Api-Key. Solo /health es público.</p>
+          <p className="caption">REST requiere una API key para consultar datos. Puedes probar <Link href="/mcp" className="link-arrow">MCP sin clave <ArrowIcon width={14} height={14} /></Link></p>
         </div>
       </section>
 
@@ -124,12 +124,12 @@ export default function HomePage() {
       <section className="home-section container" aria-labelledby="start-title">
         <div className="section-intro">
           <h2 id="start-title" className="heading-24">Cómo empezar</h2>
-          <p>Registro, autenticación y manejo de cuota. Cada paso enlaza a su guía.</p>
+          <p>Registro, autenticación y consumo de la API REST.</p>
         </div>
         <ol className="steps">
-          <li><h3 className="heading-16">Obtén una key gratuita</h3><p>El registro verifica tu email y muestra la key una sola vez. El tier free permite 300 requests al día; para más, escribe a api@buscafondos.com.</p><Link className="link-arrow" href="/api-keys">Emisión y consumo <ArrowIcon width={14} height={14} /></Link></li>
-          <li><h3 className="heading-16">Envía el header X-Api-Key</h3><p>Es el único security scheme declarado en OpenAPI. Verifica la key con /api/key/info; esa llamada no descuenta cuota.</p><Link className="link-arrow" href="/authentication">Autenticación <ArrowIcon width={14} height={14} /></Link></li>
-          <li><h3 className="heading-16">Lee la cuota en los headers</h3><p>Cada respuesta informa límite, remanente y timestamp de reset. Reintenta 429 y 5xx respetando Retry-After.</p><Link className="link-arrow" href="/quotas-errors">Cuotas y errores <ArrowIcon width={14} height={14} /></Link></li>
+          <li><h3 className="heading-16">Obtén una key gratuita</h3><p>El registro verifica tu email y muestra la key una sola vez. El tier free incluye 300 unidades al día compartidas entre REST y MCP.</p><Link className="link-arrow" href="/api-keys">Emisión y consumo <ArrowIcon width={14} height={14} /></Link></li>
+          <li><h3 className="heading-16">Envía el header X-Api-Key</h3><p>Es el encabezado recomendado en REST. Verifica la key con /api/key/info sin consumir cuota.</p><Link className="link-arrow" href="/authentication">Autenticación <ArrowIcon width={14} height={14} /></Link></li>
+          <li><h3 className="heading-16">Lee la cuota en los headers</h3><p>Revisa el saldo en X-RateLimit-Remaining. Si llega a cero, espera hasta el reinicio a medianoche de Santiago.</p><Link className="link-arrow" href="/quotas-errors">Cuotas y errores <ArrowIcon width={14} height={14} /></Link></li>
         </ol>
       </section>
 

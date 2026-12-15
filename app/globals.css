@@ -382,7 +382,7 @@
 .prose strong { color: var(--foreground); font-weight: var(--weight-medium); }
 .prose a:not([data-slot]) { color: var(--foreground); text-decoration: underline; text-decoration-color: var(--border-strong); }
 .prose a:not([data-slot]):hover { text-decoration-color: currentColor; }
-.prose :not(pre) > code { border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-secondary); padding: 1px 5px; color: var(--foreground); font-size: 0.86em; }
+.prose :not(pre) > code { overflow-wrap: anywhere; border: 1px solid var(--border); border-radius: var(--radius-small); background: var(--surface-secondary); padding: 1px 5px; color: var(--foreground); font-size: 0.86em; }
 .prose table { width: 100%; border-collapse: collapse; margin: var(--space-6) 0; font-size: var(--type-compact); line-height: var(--leading-compact); }
 .prose th, .prose td { padding: var(--space-3) var(--space-3); border-bottom: 1px solid var(--border); text-align: left; vertical-align: baseline; }
 .prose th { color: var(--text-secondary); font-size: var(--type-label); font-weight: var(--weight-medium); vertical-align: bottom; }

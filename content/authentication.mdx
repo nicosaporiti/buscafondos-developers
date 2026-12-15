@@ -3,7 +3,7 @@ import { Callout } from "@/components/callout"
 
 # Autenticación
 
-Los endpoints de datos requieren una API key vigente. El middleware falla cerrado: si no puede validar la key, responde `503` en lugar de dejar pasar el request.
+Los endpoints de datos de REST requieren una API key vigente. Si el servicio no puede validar la clave, responde `503`. El [servidor MCP](/mcp) también admite sesiones anónimas con límites propios.
 
 ## Header `X-Api-Key`
 
@@ -21,9 +21,13 @@ El middleware también acepta `Authorization: Bearer` cuando el token comienza c
 
 <Callout title="Discrepancia con OpenAPI">Bearer está implementado en el backend y descrito en la política de uso, pero el snapshot OpenAPI publica solo el security scheme `X-Api-Key`. Los generadores de SDK verán únicamente ese header.</Callout>
 
+## Autenticación en MCP
+
+En `https://api.buscafondos.com/mcp`, configura uno de los dos encabezados en el conector desde la primera petición. Las claves `free` e `institutional` comparten su cuota con REST. Si envías ambos encabezados o una clave inválida, recibirás HTTP `401`. Para cambiar de cuenta o agregar una clave a una sesión anónima, abre una sesión nueva. Consulta los [errores de MCP](/mcp#errores).
+
 ## Verificar key, cuota y consumo
 
-`GET /api/key/info` devuelve nombre, tier, `daily_quota`, `quota_enforced`, fecha de creación y `requests_today`. La respuesta lleva `Cache-Control: no-store` y la llamada no descuenta cuota. Los límites de cada tier están en [Cuotas y errores](/quotas-errors#limites-por-tier).
+[`GET /api/key/info`](/reference#get-api-key-info) verifica tu clave sin consumir cuota. Consulta el [significado de los campos](/api-keys) para interpretar el uso conjunto de REST y MCP. La respuesta lleva `Cache-Control: private, no-store, max-age=0`.
 
 ## Backend frente a navegador
 
@@ -39,6 +43,6 @@ El [playground](/playground) envía la key desde el tab a `api.buscafondos.com`,
 
 - No la envíes en query strings: termina en URLs, logs y `Referer`.
 - No registres headers completos en observabilidad ni en reportes de errores.
-- Usa un `User-Agent` descriptivo en clientes automatizados.
+- En clientes automatizados, usa un `User-Agent` descriptivo con una URL o email de contacto.
 - Si pierdes una key gratuita, repite el registro con el mismo email; la anterior queda revocada.
 - Trátala como secreto aunque los datos consultados sean públicos.

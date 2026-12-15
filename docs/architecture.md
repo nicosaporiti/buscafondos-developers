@@ -14,8 +14,9 @@ Next.js App Router con páginas estáticas, contenido MDX local y una referencia
 ## Contenido
 
 - Las guías viven en `content/*.mdx` y se montan desde rutas pequeñas con metadata por página.
-- Endpoints, parámetros, respuestas, autenticación y modelos no se duplican en MDX: `components/api-reference.tsx` transforma el snapshot.
-- El changelog empieza sin entradas. El formato de entrada está documentado en el README.
+- `components/api-reference.tsx` genera la referencia REST desde el snapshot. Las guías explican el comportamiento que el contrato omite, incluida la cuota diaria compartida con MCP.
+- `/mcp` en el portal sirve la guía estática de `content/mcp.mdx`. El cliente se conecta directamente a `https://api.buscafondos.com/mcp`. El portal no inicia sesiones MCP ni incluye esas herramientas en el playground.
+- `lib/navigation.ts` alimenta la barra lateral, el buscador y el sitemap. La bitácora en `content/changelog.mdx` incluye cambios públicos de REST, MCP y el portal.
 
 ## OpenAPI
 

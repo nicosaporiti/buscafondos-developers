@@ -1,9 +1,10 @@
 # BuscaFondos Developers
 
-Portal de documentación y onboarding para la API de fondos mutuos chilenos de [BuscaFondos](https://www.buscafondos.com).
+Guías de la API REST y del servidor MCP para consultar fondos mutuos chilenos, fondos de inversión y ETF de [BuscaFondos](https://www.buscafondos.com).
 
 - Portal: `https://developers.buscafondos.com`
-- API: `https://api.buscafondos.com`
+- API REST: `https://api.buscafondos.com`
+- Servidor MCP (Streamable HTTP): `https://api.buscafondos.com/mcp`
 - Backend: repositorio privado; el portal no enlaza a él
 - Soporte técnico: `api@buscafondos.com`
 
@@ -58,11 +59,17 @@ npm run openapi:validate
 npm test
 ```
 
-`openapi:update` descarga `https://api.buscafondos.com/openapi.json`, valida que sea OpenAPI 3.x con el security scheme `X-Api-Key` y sobrescribe el snapshot con JSON de claves ordenadas. Revisa el diff antes de publicar. La referencia y el playground se regeneran desde ese archivo en cada build; los endpoints no se copian a MDX.
+`openapi:update` descarga `https://api.buscafondos.com/openapi.json`, valida que sea OpenAPI 3.x con el security scheme `X-Api-Key` y guarda el documento validado como JSON. Revisa el diff antes de publicar. La referencia REST y el playground se regeneran desde ese archivo en cada build.
 
-## Changelog
+## Guías y bitácora
 
-Las entradas viven en `content/changelog.mdx`, una sección `## YYYY-MM-DD: Título` por cambio. Cada entrada indica impacto, migración y contrato afectado. Si el cambio viene de la API, actualiza primero el snapshot y revisa su diff.
+Además del contrato, revisa la [política de uso](https://api.buscafondos.com/policy) y los cambios públicos del backend. El snapshot puede seguir idéntico después de una actualización de cuotas, errores o herramientas.
+
+- Contrasta la [guía de MCP](content/mcp.mdx) con `tools/list`. El portal solo documenta el conector. Las llamadas a MCP se hacen desde el cliente del usuario.
+- Si cambia el consumo, revisa [cuotas](content/quotas-errors.mdx), [claves](content/api-keys.mdx), [autenticación](content/authentication.mdx), [primer request](content/quickstart.mdx), [soporte](content/status-support.mdx) y la portada.
+- Registra las diferencias con OpenAPI en [discrepancias](docs/openapi-discrepancies.md) y resume las comprobaciones en [verificación](docs/verification.md).
+
+En la [bitácora](content/changelog.mdx), agrega cada cambio en orden cronológico inverso con el formato `## YYYY-MM-DD: Título`. Indica el impacto, la migración necesaria y un enlace a la referencia o guía afectada.
 
 ## shadcn/ui y diseño
 
@@ -99,12 +106,7 @@ design-system/           Guía Vercel (vercel-design.md) y su aplicación (MASTE
 
 ### Dominio `developers.buscafondos.com`
 
-Pendiente. Cuando se autorice:
-
-1. agrega `developers.buscafondos.com` como dominio del proyecto en Vercel;
-2. crea en el DNS el registro que Vercel indique;
-3. espera la emisión del certificado TLS;
-4. verifica canonical, sitemap, `robots.txt` y headers de seguridad en producción.
+El dominio está activo. Después de cada despliegue verifica canonical, sitemap, `robots.txt` y encabezados de seguridad en producción.
 
 ## Documentación del proyecto
 

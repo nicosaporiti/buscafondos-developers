@@ -1,7 +1,7 @@
 export const siteConfig = {
   name: "BuscaFondos Developers",
   shortName: "Developers",
-  description: "Documentación, referencia OpenAPI y playground de la API de fondos mutuos chilenos de BuscaFondos.",
+  description: "API REST y servidor MCP de BuscaFondos para fondos mutuos chilenos, fondos de inversión y ETF. Guías, referencia OpenAPI y playground.",
   url: "https://developers.buscafondos.com",
   apiUrl: "https://api.buscafondos.com",
   productUrl: "https://www.buscafondos.com",

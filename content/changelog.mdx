@@ -1,6 +1,34 @@
 # Changelog
 
-Cambios públicos del portal y del contrato de la API. Cada entrada indica fecha efectiva, endpoints o modelos afectados, compatibilidad hacia atrás, acción requerida y enlace a la referencia actualizada.
+Bitácora de cambios públicos del portal, la API REST y el servidor MCP. Las fechas corresponden a los cambios de cada versión.
+
+## 2026-12-13: Cuota compartida entre MCP y REST
+
+**Impacto en clientes MCP por HTTP.** Sin clave, el servidor admite hasta 30 unidades diarias por sesión, con un límite adicional por IP, hasta tres series por lote y los últimos 90 días de historial. Con una clave `free` o `institutional`, MCP comparte el saldo de REST y acepta hasta 20 series por lote de precios y 10 por comparación. El cliente local por `stdio` conserva su configuración.
+
+**Migración.** Si necesitas superar los límites anónimos, configura un único encabezado `X-Api-Key` o `Authorization: Bearer` en el conector desde el inicio de una sesión nueva. Divide los lotes grandes de `get_latest_prices`, `get_price_history` y `compare_funds`. Estas herramientas consumen una unidad por identificador distinto. Las demás consumen una por llamada.
+
+Si el saldo es insuficiente, el servidor rechaza todo el lote sin cobrar. Revisa [los errores de herramienta](/mcp#errores) incluso con HTTP `200`. El código `429` puede indicar que aún queda saldo para un lote más pequeño.
+
+**Impacto en REST.** Se conservan las rutas, los esquemas y el costo por solicitud. Si usas la misma clave en ambos servicios, [`GET /api/key/info`](/reference#get-api-key-info) y los [encabezados de cuota](/quotas-errors) reflejan el consumo conjunto. El saldo se renueva a medianoche de Santiago.
+
+## 2026-12-02: Identificación del modelo en MCP
+
+El [servidor MCP](/mcp) puede registrar el modelo que realiza la llamada a partir de los metadatos del cliente o del argumento opcional `llm_model`. Las herramientas conservan sus resultados. No necesitas enviar ese argumento. Evita incluir datos personales o secretos en `context` y las búsquedas.
+
+## 2026-11-28: Moneda y categoría de fondos por administradora
+
+[`GET /api/asset_providers/{provider_id}/conceptual_assets`](/reference#get-api-asset-providers-provider-id-conceptual-assets) toma la moneda y la categoría del último corte publicable. Si falta un fondo vigente en ese corte, usa su última observación disponible. El formato de respuesta se mantiene. Si guardas estos atributos, actualízalos al sincronizar el catálogo.
+
+## 2026-11-22: Avisos por correo al agotar la cuota
+
+Una solicitud rechazada por cuota diaria agotada puede generar un [aviso al correo de registro](/quotas-errors#avisos), como máximo uno cada siete días. El mensaje de HTTP `429` por cuota incluye el contacto para pedir un aumento. Sigue usando `X-RateLimit-Reset` y `Retry-After` para programar el próximo intento. No se requieren cambios de autenticación.
+
+## 2026-11-19: Búsqueda compacta y enlaces a folletos en MCP
+
+En [MCP](/mcp), `search_funds` admite `vehicle` para buscar fondos de inversión y ETF por separado o junto a los fondos mutuos. Usa el UUID de `serieId` para consultar cada instrumento. La búsqueda identifica las respuestas compactas con `meta.structured_format = "compact_v1"`. Si procesas `structuredContent`, recupera los datos comunes desde la fila, `meta` y `meta.row_defaults`.
+
+`get_fund_documents` agrega `fact_sheet.pdf_url` cuando el índice indica un folleto vigente (`ok`) o falta el índice en caché (`not_cached`). En este último caso, la disponibilidad del PDF depende de que la CMF lo publique. Estos cambios no modifican las respuestas REST.
 
 ## 2026-11-19: `cached_only` en folletos, `to_date` en `/days`, totales de fondos nuevos y conteo de series por AGF
 
@@ -12,6 +40,10 @@ Cambios públicos del portal y del contrato de la API. Cada entrada indica fecha
 - [`GET /api/real_assets/{asset_id}/days`](/reference#get-api-real-assets-asset-id-days): nuevo parámetro opcional `to_date` (`YYYY-MM-DD`, inclusive), disponible para fondos mutuos, fondos de inversión y ETF. Sin `to_date`, la serie llega hasta el último dato disponible. Un formato o fecha inválidos responden `422`. Con `return_basis=total` solo recorta la salida, igual que `from_date`, sin recalcular factores ni `meta`.
 - [`GET /api/reports/new-funds`](/reference#get-api-reports-new-funds): `meta` agrega `total` con la cantidad total de fondos mutuos nuevos del año, independiente de `limit` (por ejemplo, `limit=1` permite consultar el conteo total).
 - [`GET /api/agf_stats/ranking`](/reference#get-api-agf-stats-ranking): cada administradora agrega `series_count` en `attributes`, que cuenta las series con cuota publicada por la administradora en la fecha del ranking (`meta.date`). Al igual que `fund_count`, refleja el universo con cuota publicada ese día (incluidas series con acceso restringido) y no es directamente comparable con `meta.total` de `/api/screener`.
+
+## 2026-11-18: Precios por lote y fechas de corte en MCP
+
+[`get_latest_prices` y `get_price_history`](/mcp#limites) permiten consultar varias series y distinguir los errores de cada una. Si se recorta el historial estructurado, usa el `earlier_to_date` de cada serie truncada como `to_date` de la siguiente consulta. `get_api_status` agrega las fechas de corte de cuotas y rentabilidades. Los clientes deben revisar `isError` y el estado de cada serie. Los límites de acceso por HTTP cambiaron el 13 de diciembre.
 
 ## 2026-11-14: Folletos informativos CMF y reporte de fondos nuevos
 
@@ -58,6 +90,7 @@ Los tres requieren `X-Api-Key` y están disponibles en el [playground](/playgrou
   - Habilita `return_basis=total` para fondos de inversión y ETF (solo `valuation=accounting`), reinvirtiendo repartos de la Bolsa de Santiago al valor libro (`method_version: "fi_total_cash_reinvestment_v3"`; también documenta la variante piloto `v1`) y aplicando ajustes por divisiones de cuotas cuando corresponde (`meta.split_adjusted: true`). La metodología pública está en [buscafondos.com/metodologia/retorno-total-fi](https://buscafondos.com/metodologia/retorno-total-fi).
   - La respuesta `200` amplía su unión `anyOf` de tres a ocho modelos para cubrir las variantes FI de precio, ajustadas, con splits y de retorno total.
 - [`GET /api/all-funds`](/reference#get-api-all-funds): las filas de FI y ETF con divisiones de cuotas agregan `split_adjusted: true` y `quota_splits`, calculando `dailyChange`, `monthlyChange` y riesgo sobre cuotas ajustadas mientras `price` conserva la cuota CMF del corte. `dailyChange` compara contra la fecha completa aceptada anterior (puede incluir fines de semana).
+- [`GET /api/fi/instruments/{instrument_id}/prices`](/reference#get-api-fi-instruments-instrument-id-prices) conserva el valor libro original en `close`. Con el ajuste por divisiones de cuotas habilitado, agrega `adjusted_close` por fecha y los campos `split_adjusted` y `quota_splits` en `meta`.
 - [`GET /api/agf_stats/evolution`](/reference#get-api-agf-stats-evolution): declara respuesta `503` con `Retry-After` cuando los datos cambian entre dos lecturas consecutivas. Por cada mes y fondo suma únicamente las series de su última fecha publicable disponible dentro del mes.
 
 ### Rutas de cuenta (fuera de la API pública)

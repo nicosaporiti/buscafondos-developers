@@ -3,73 +3,74 @@ import { Callout } from "@/components/callout"
 
 # Cuotas y errores
 
-Cada key tiene una cuota diaria que depende de su tier y se reinicia a medianoche en `America/Santiago`. Además, cada IP tiene un límite de 10 requests por segundo (ráfagas de hasta 20), independiente de la key y del tier.
+**REST y MCP comparten la cuota diaria de tu API key.** El saldo se renueva a medianoche en `America/Santiago`. Las [sesiones MCP sin clave](/mcp#limites) tienen límites independientes.
 
 <h2 id="limites-por-tier">Límites por tier</h2>
 
-| Tier | Cuota diaria por defecto | Cómo se obtiene |
+| Tier | Unidades diarias por defecto | Cómo se obtiene |
 | --- | --- | --- |
-| `free` | **300 requests/día** | Registro en [api.buscafondos.com/register](https://api.buscafondos.com/register), sin costo. |
-| `institutional` | Se acuerda según el caso de uso. Referencia: **25.000 requests/día** | Solicitud a [api@buscafondos.com](mailto:api@buscafondos.com) con requerimiento y justificación. |
-| `internal` | Sin límite diario (por defecto) | Reservado para servicios propios de BuscaFondos. No se asigna a terceros. |
+| `free` | **300** | [Registro gratuito](https://api.buscafondos.com/register) con verificación por email. |
+| `institutional` | **25.000** como referencia | Se acuerda con [api@buscafondos.com](mailto:api@buscafondos.com) según el caso de uso. |
+| `internal` | Sin límite diario | Reservado para servicios propios de BuscaFondos. El servidor MCP público rechaza estas claves. |
 
-- **Desde el 1 de octubre de 2026**, la cuota del tier `free` bajó de 5.000 a **300 requests/día**. Las keys `free` existentes siguen funcionando sin cambios en autenticación.
-- El límite de **10 requests/segundo por IP (ráfagas de 20)** aplica a todos los tiers, incluido `institutional`. Repartir tráfico entre muchas IPs para evadirlo se considera abuso.
-- Una key puede tener una cuota asignada distinta a la del tier. La cuota vigente de tu key es la que informa el header `X-RateLimit-Limit` en las respuestas de datos, o `daily_quota` en [`GET /api/key/info`](/reference#get-api-key-info).
-- **Cada request autenticada descuenta cuota, aunque responda `4xx` o `5xx`.** Solo `GET /api/key/info` y los `429` por cuota agotada no descuentan.
-- Al agotar la cuota, la API responde `429` con `X-RateLimit-Remaining: 0` hasta el próximo reinicio diario (`X-RateLimit-Reset`). No reintentes antes de esa hora. Un `429` por exceso de tasa por IP, en cambio, trae `Retry-After: 1` y no incluye headers `X-RateLimit-*`.
+La cuota asignada a tu clave puede variar. Verifica `data.attributes.daily_quota` en [`GET /api/key/info`](/reference#get-api-key-info). Para claves con cuota, `requests_today` suma las unidades de REST y MCP. Esta consulta no descuenta saldo.
 
-<Callout title="¿Necesitas más de 300 requests al día?">
+## Cómo se cuenta el consumo
 
-Escribe a [api@buscafondos.com](mailto:api@buscafondos.com) indicando tu **requerimiento** y tu **justificación**:
+- **REST** descuenta una unidad por solicitud de datos admitida, incluso si después responde `4xx` o `5xx`. Una llamada a [`GET /api/compare`](/reference#get-api-compare) con tres series cuesta una unidad.
+- **MCP** descuenta una unidad por herramienta, salvo `get_price_history`, `get_latest_prices` y `compare_funds`, que cobran una por identificador distinto del lote. Comparar las mismas tres series con `compare_funds` cuesta tres unidades. Si el saldo es insuficiente, se rechaza todo el lote sin cargo. Consulta los [límites de series e historial](/mcp#limites).
+- **Los rechazos por cuota no consumen unidades**. En REST recibirás HTTP `429`. En MCP revisa [`isError` y el código de la herramienta](/mcp#errores) incluso con HTTP `200`.
 
-- **Requerimiento:** requests diarias estimadas, endpoints que usarás y frecuencia de actualización (por ejemplo, una carga diaria o consultas en tiempo real).
-- **Justificación:** caso de uso, quién consume los datos (uso interno, producto público, investigación) y por qué la cuota `free` no alcanza.
+<h2 id="avisos">Avisos por correo y solicitudes de aumento</h2>
 
-Incluye el email con el que registraste la key, pero nunca la key misma. Según la solicitud, se asigna el tier `institutional` o una cuota ajustada a tu key.
+Si una consulta se rechaza por haber agotado la cuota diaria, puedes recibir un aviso en el email registrado, **como máximo uno cada 7 días**. Un rechazo por exceso de tasa por IP o por un lote que supera el saldo restante mientras aún tienes unidades no activa este aviso. Puedes responder al correo para solicitar más cuota o dejar de recibir avisos.
 
+<Callout title="Cómo pedir más cuota">
+Escribe a [api@buscafondos.com](mailto:api@buscafondos.com) desde el email de registro. Explica el caso de uso, quién consume los datos, qué endpoints o herramientas necesitas, con qué frecuencia y cuántas unidades diarias estimas usar. Nunca envíes la clave.
 </Callout>
 
-### Cómo rendir la cuota
+## Cómo aprovechar la cuota
 
-- [`GET /api/all-funds`](/reference#get-api-all-funds) entrega en una sola request el listado completo de fondos vigentes con precio, variaciones diaria y mensual, y TAC. Úsalo en lugar de recorrer serie por serie.
-- Guarda en caché las respuestas: los valores cuota se publican una vez al día.
-- [`GET /api/key/info`](/reference#get-api-key-info) muestra tu tier, cuota y consumo del día, y no descuenta cuota.
-- Si necesitas el dataset completo o actualizaciones periódicas de muchos fondos, escribe antes de automatizar la descarga. Puede existir una forma más eficiente para ti y para la API.
+- [`GET /api/all-funds`](/reference#get-api-all-funds) entrega en una sola consulta los fondos mutuos visibles por defecto, con precios, variaciones y TAC. Usa `vehicle=all` para incluir fondos de inversión y ETF.
+- Si solo necesitas contar coincidencias en MCP, pide `limit=1` en `search_funds` o `get_new_funds` y lee `meta.total`.
+- Evita repetir consultas sobre el mismo corte. Si necesitas el conjunto completo de datos o actualizaciones masivas, escribe a soporte antes de automatizar la descarga.
 
-## Headers de cuota
+## Headers de cuota en REST
 
 | Header | Significado |
 | --- | --- |
-| `X-RateLimit-Limit` | Cuota diaria asignada a la key. |
-| `X-RateLimit-Remaining` | Requests disponibles después de la llamada. |
+| `X-RateLimit-Limit` | Unidades diarias asignadas a la clave. |
+| `X-RateLimit-Remaining` | Unidades disponibles después de la llamada. |
 | `X-RateLimit-Reset` | Timestamp Unix del próximo reinicio. |
 | `Retry-After` | Segundos a esperar antes de reintentar. Aparece en `429` y en algunos `503`. |
 
-Los cuatro headers están expuestos vía CORS, así que también son legibles desde el navegador.
+Los cuatro encabezados están expuestos vía CORS. Los `X-RateLimit-*` corresponden a solicitudes de datos con cuota. Pueden faltar en respuestas sin medición de consumo, como `GET /api/key/info`.
 
-## Códigos de estado del middleware
+## Códigos de estado en REST
 
-- `401 Unauthorized`: falta la key, es inválida o fue revocada. Incluye `WWW-Authenticate: Bearer`.
-- `403 Forbidden`: no forma parte del flujo de API key en los endpoints de datos. Hoy solo aparece en las rutas de cuenta cuando el origen no es confiable. No lo interpretes como cuota agotada.
-- `429 Too Many Requests`: cuota diaria agotada o exceso de tasa por IP. Cuando se agota la cuota, incluye los cuatro headers anteriores, `X-RateLimit-Remaining` en `0` y un `Retry-After` que puede llegar a horas. El exceso de tasa responde `Retry-After: 1` sin headers `X-RateLimit-*`.
-- `5xx`: falla transitoria o datos en actualización. La validación de keys y algunos resúmenes pueden responder `503` con `Retry-After: 5`.
+| Respuesta | Qué hacer |
+| --- | --- |
+| `401 Unauthorized` | Revisa la clave. Falta, es inválida o fue revocada. La respuesta incluye `WWW-Authenticate: Bearer`. |
+| `403 Forbidden` | Revisa el origen en las rutas de cuenta. Este código es independiente de la cuota de la API key. |
+| `429` con `X-RateLimit-Remaining: 0` | Agotaste la cuota diaria. Espera hasta `X-RateLimit-Reset`. El valor de `Retry-After` puede equivaler a varias horas. |
+| `429` con `Retry-After: 1` y sin `X-RateLimit-*` | Superaste el límite de **10 solicitudes por segundo por IP**, con ráfagas de hasta 20. Reduce la frecuencia. Aplica a todos los tiers. |
+| `5xx` | Reintenta con espera progresiva si la falla es transitoria. La validación de claves y algunos resúmenes pueden responder `503` con `Retry-After: 5` durante una actualización. |
 
-<Callout title="Origen de esta información">El snapshot OpenAPI no declara estas respuestas del middleware en cada operación. El comportamiento descrito fue verificado contra el backend y la política de uso pública. La referencia generada muestra únicamente lo que declara OpenAPI.</Callout>
+La [política de uso](https://api.buscafondos.com/policy) prohíbe repartir tráfico entre múltiples IP para evadir el límite. La [referencia](/reference) muestra las respuestas declaradas en OpenAPI, que omite varios errores de autenticación y cuota.
 
-## Retry con backoff y jitter
+## Reintentos con espera progresiva
 
 <CodeExample title="TypeScript" language="typescript" code={`async function requestWithRetry(url: string, apiKey: string) {
-  for (let attempt = 0; attempt < 4; attempt += 1) {
+  for (let attempt = 0; ; attempt += 1) {
     const response = await fetch(url, {
       headers: { "X-Api-Key": apiKey },
     });
 
-    if (response.ok || ![429, 500, 502, 503, 504].includes(response.status)) {
+    if (attempt === 3 || ![429, 500, 502, 503, 504].includes(response.status)) {
       return response;
     }
 
-    // Cuota diaria agotada: no tiene sentido reintentar hasta el reinicio.
+    // Espera al reinicio si agotaste la cuota diaria.
     if (response.status === 429 && response.headers.get("X-RateLimit-Remaining") === "0") {
       return response;
     }
@@ -86,8 +87,6 @@ Los cuatro headers están expuestos vía CORS, así que también son legibles de
 
     await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-
-  throw new Error("BuscaFondos no respondió después de 4 intentos");
 }`} />
 
-No reintentes `401` ni `403`: corrige la autenticación primero. Antes de automatizar cargas grandes, lee la [política de uso](https://api.buscafondos.com/policy).
+El ejemplo devuelve la última respuesta tras cuatro intentos como máximo. Comprueba `response.ok` antes de procesar los datos.

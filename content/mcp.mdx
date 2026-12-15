@@ -1,0 +1,81 @@
+import { CodeExample } from "@/components/code-example"
+import { Callout } from "@/components/callout"
+
+# Servidor MCP
+
+Conecta un agente a BuscaFondos mediante Model Context Protocol (MCP) para consultar fondos mutuos, fondos de inversión y ETF. Puedes probarlo sin clave o usar la misma API key que en REST.
+
+## Conectar un cliente
+
+1. Agrega un servidor remoto de tipo **Streamable HTTP** con la URL `https://api.buscafondos.com/mcp`.
+2. Para probar sin clave, omite los encabezados de autenticación. Para usar tu [API key](/api-keys), configura **un solo** encabezado en el conector, `X-Api-Key: bf_tu_key` o `Authorization: Bearer bf_tu_key`. Envíalo desde la inicialización y en cada petición. Si cambias de cuenta o pasas de anónimo a autenticado, inicia una sesión nueva.
+3. Lista las herramientas con `tools/list`. Prueba `search_funds` con estos argumentos para obtener dos series de fondos mutuos y el total de coincidencias en `meta.total`.
+
+<CodeExample title="Argumentos de search_funds" language="json" code={`{
+  "category": "money_market",
+  "limit": 2,
+  "context": "Verificar ejemplo de documentación"
+}`} />
+
+Para comparar las dos series, pasa sus valores de `data[].id` como elementos separados del arreglo `series` de `compare_funds`. La búsqueda y la comparación juntas consumen tres unidades.
+
+<Callout title="Protege tu clave" tone="warning">
+Guárdala en el conector. Nunca la pegues en el chat, la URL ni los argumentos. El servidor puede registrar argumentos, cliente y modelo para analizar el uso. Si el esquema pide `context`, resume el propósito sin datos personales. `llm_model` es opcional.
+</Callout>
+
+<h2 id="limites">Límites y consumo</h2>
+
+| Acceso | Unidades al día | Series por lote de precios | Series por comparación |
+| --- | --- | --- | --- |
+| Sin clave | Hasta 30 por sesión, con límite adicional por IP | 3 | 3 |
+| `free` | 300 por defecto, compartidas con REST | 20 | 10 |
+| `institutional` | Cuota de la clave, compartida con REST | 20 | 10 |
+
+El saldo se renueva a medianoche de Santiago. Con clave, revisa el consumo conjunto en [`GET /api/key/info`](/reference#get-api-key-info). Sin clave, abrir otra sesión conserva el límite por IP.
+
+- Cada llamada a una herramienta cuesta **una unidad**, incluso si usa datos en caché o falla después de admitir la consulta. Inicializar la sesión y listar herramientas es gratis.
+- `get_latest_prices`, `get_price_history` y `compare_funds` cobran **una unidad por identificador distinto**. Se ignoran espacios exteriores. Un ID y un `RUN/SERIE` que identifican la misma serie pueden contar dos veces. El límite de lote se aplica a los identificadores enviados, sin afectar el tamaño de página de `search_funds`.
+- Si te quedan dos unidades y solicitas tres series, se rechaza el lote completo y conservas las dos unidades. Puedes pedir dos series o esperar al reinicio.
+
+**Sin clave**, las fechas deben estar dentro de los últimos 90 días, incluido hoy. Para consultas mensuales se acepta desde el mes en que empieza esa ventana. Si omites el inicio, el servidor acota el historial de precios, TAC y evolución de administradoras. Los indicadores de un corte reciente conservan sus períodos de cálculo.
+
+**Con clave**, `get_price_history` permite solicitar fechas anteriores. Para varias series usa 31 días por defecto y admite un inicio hasta 730 días antes de hoy. Para un historial más largo consulta una serie por vez. Estos límites corresponden al servidor HTTP. El cliente local por `stdio` conserva su configuración.
+
+## Herramientas de consulta
+
+| Consulta | Herramientas |
+| --- | --- |
+| Estado y fechas de corte | `get_api_status` |
+| Catálogo, series de un fondo mutuo y fondos nuevos | `search_funds`, `get_fund_series`, `get_new_funds` |
+| Último valor cuota e historial diario | `get_latest_prices`, `get_price_history` |
+| Rentabilidad individual y comparación de fondos mutuos | `get_fund_returns`, `compare_funds` |
+| TAC y métricas de riesgo | `get_fund_costs`, `get_fund_risk_metrics` |
+| Cartera, folleto CMF y declaración del artículo 107 | `get_fund_portfolio`, `get_fund_documents` |
+| Ranking y evolución mensual de administradoras | `get_agf_ranking`, `get_agf_evolution` |
+
+`search_funds` busca fondos mutuos por defecto. Con `vehicle` igual a `etf`, `investment_fund` o `all`, usa el UUID de `serieId` de cada FI o ETF para consultar precios, rentabilidad, costos, riesgo y documentos. Para su cartera, pasa ese UUID en `fund_name_or_run`. Sus precios corresponden al valor libro CMF. `compare_funds` solo admite IDs numéricos de series de fondos mutuos.
+
+En `get_price_history`, usa `from_date` y `to_date` para acotar el período. El texto incluye hasta 1.000 observaciones y `structuredContent` hasta 2.000 entre todas las series. Si hay más, el servidor conserva las más recientes.
+
+Para recuperar las anteriores, revisa cada elemento de `structuredContent.data`. Si tiene `truncated: true`, vuelve a consultar esa serie con el mismo `from_date` y usa su `earlier_to_date` como nuevo `to_date`. Repite hasta obtener `truncated: false`. El campo `meta.to_date` refleja el fin solicitado y puede ser `null`. Reutilizarlo puede repetir la misma página y consumir cuota.
+
+En `get_fund_documents`, las fechas del folleto provienen del índice en caché. Con `fact_sheet.status` igual a `not_cached`, el enlace `fact_sheet.pdf_url` permite comprobar si existe un PDF vigente. Con `not_listed` se omite el enlace. Conserva la advertencia que acompaña a la declaración sobre el artículo 107.
+
+Si `structuredContent.meta.structured_format` indica `compact_v1`, las filas de fondos mutuos de la búsqueda omiten datos repetidos. Los retornos heredan RUN, serie y moneda de la fila, los datos del corte de `meta` y los valores comunes de `meta.row_defaults`. Los valores explícitos de la fila tienen prioridad. Los demás campos ausentes equivalen a `null`.
+
+<h2 id="errores">Errores de conexión y de herramienta</h2>
+
+Una respuesta HTTP `200` puede incluir `isError: true`. Si existe `structuredContent.error`, lee su `message` y su `status`. El código puede ser `null` en errores locales o de conexión. En herramientas de texto, lee `content`. Los rechazos del control de acceso incluyen el código en el mensaje.
+
+En los lotes de precios, comprueba `data[].status` incluso cuando `isError` sea `false`. Una serie puede fallar mientras las demás entregan resultados.
+
+| Señal | Qué hacer |
+| --- | --- |
+| HTTP `401` | Envía una sola clave `free` o `institutional` vigente. El servidor rechaza credenciales inválidas, revocadas, duplicadas o internas. |
+| HTTP `404` de sesión | Inicia una sesión nueva con la cuenta correcta. |
+| HTTP `503` | Reintenta más tarde si falla la validación de la clave. |
+| Herramienta `422` | Revisa los argumentos, las fechas y el tamaño del lote. Los rechazos por superar el límite de series o la ventana anónima ocurren antes del cobro. |
+| Herramienta `429` | Reduce el lote al saldo disponible o espera al reinicio. Sin clave también puedes [registrarte](https://api.buscafondos.com/register) e iniciar otra sesión con tu clave. |
+| Herramienta `503` | Si el contador o los datos no están disponibles, espera antes de reintentar. |
+
+Consulta [Cuotas y errores](/quotas-errors) para interpretar los encabezados de REST y la [política de uso](https://api.buscafondos.com/policy) para las condiciones del servicio.

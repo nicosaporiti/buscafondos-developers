@@ -1,6 +1,14 @@
 # Verificación
 
-Fecha: 22 de noviembre de 2026 (snapshot OpenAPI con folletos informativos CMF, reporte de fondos nuevos, restricción documental de acceso, retorno total y splits de fondos de inversión y ETF, `to_date` en `/days`, `series_count` en ranking AGF y `POST /api/auth/verify-code`). Esta fecha corresponde a la verificación automatizada; la sección Visual corresponde a la revisión del 6 de septiembre de 2026.
+Revisión del 15 de diciembre de 2026 frente al backend hasta `690d382`, el contrato de producción, la [política de uso](https://api.buscafondos.com/policy) y el conector MCP.
+
+## Contraste de la documentación
+
+- `npm run openapi:update` descargó OpenAPI 3.1.0 sin diferencias respecto del snapshot del 22 de noviembre. El portal y `GET /health` respondieron correctamente.
+- Las 14 herramientas de [Servidor MCP](../content/mcp.mdx) coinciden con las del conector. El ejemplo de `search_funds` devolvió dos filas con ID y el total previo a la paginación. Los límites, el consumo compartido y los avisos se contrastaron con el código y la política pública. No se agotó una cuota real ni se provocaron envíos de correo.
+- Se verificaron 255 enlaces internos y sus fragmentos en las 10 páginas de contenido generadas, además de los canonical, la inclusión de `/mcp` en el sitemap y la exclusión de `/playground`. Los enlaces locales del README y de `docs/` tienen destino.
+- Se ejecutó el ejemplo TypeScript de inicio con una respuesta simulada y se comprobó la sintaxis de Python y Bash. El ejemplo de reintentos pasó seis casos simulados (`401`, `403`, ambos tipos de `429`, `503` con espera explícita y cuatro fallos consecutivos).
+- Tras la revisión independiente se precisaron la paginación por serie con `earlier_to_date` y el manejo de errores sin código numérico. Pasaron las 55 pruebas locales de precios, robustez y acceso MCP del backend con `mcp==1.30.0` y `posthog==8.9.1`.
 
 ## Automatizada
 
@@ -10,12 +18,12 @@ Fecha: 22 de noviembre de 2026 (snapshot OpenAPI con folletos informativos CMF, 
 | `npm run lint` | PASS — sin warnings |
 | `npm run typecheck` | PASS — TypeScript strict |
 | `npm test` | PASS — 10 archivos, 47 pruebas |
-| `npm run build` | PASS — 13 rutas listadas como `○ Static`; 14 páginas estáticas generadas; fuentes Geist self-hosted |
-| `npm run check:bundle-secrets` | PASS — 456 artefactos revisados, sin patrones de API key |
+| `npm run build` | PASS — 14 rutas estáticas listadas, 15 páginas generadas |
+| `npm run check:bundle-secrets` | PASS — 462 artefactos revisados, sin patrones de API key |
 
 ## Cobertura de pruebas
 
-- navegación mínima y rutas únicas;
+- navegación con guía MCP y rutas únicas;
 - conservación de operaciones/tags del snapshot;
 - distinción entre `/health` público y endpoints con `X-Api-Key`;
 - render de tags, endpoint y modelos reales de la referencia;
@@ -27,7 +35,7 @@ Fecha: 22 de noviembre de 2026 (snapshot OpenAPI con folletos informativos CMF, 
 - cinco rutas GET `/api/fi/instruments…` con `X-Api-Key`, `asset_id` como `string` no numérico, opciones de `vehicle` con default `mutual_fund` y `scope=all` declarado como `const`;
 - nuevas operaciones `/api/real_assets/{asset_id}/fact_sheet`, `/api/real_assets/{asset_id}/fact_sheet.pdf`, `/api/real_assets/{asset_id}/access-restriction`, `/api/reports/new-funds` y `POST /api/auth/verify-code`, más `to_date` y `return_basis` en `/days`, `cached_only` y `include_restricted`;
 - renderizado de `examples` plural, cabeceras declaradas (`X-Fact-Sheet-Sent-At`) y respuestas `application/pdf` en la referencia;
-- manejo seguro de respuestas binarias PDF en el playground (apertura, descarga y revocación de `ObjectURL`) y detección de parámetros booleanos para selector `true`/`false`;
+- manejo seguro de respuestas binarias PDF en el playground (descarga y revocación de `ObjectURL`) y detección de parámetros booleanos para selector `true`/`false`;
 - autolink seguro de URLs `https://` en `OpenApiMarkdown` sin capturar puntuación final ni esquemas inseguros;
 - tipos de parámetro resueltos (`string | null`, `$ref`), enums, defaults y hint numérico en referencia y playground;
 - estado pendiente y `CopyButton`;
@@ -35,9 +43,9 @@ Fecha: 22 de noviembre de 2026 (snapshot OpenAPI con folletos informativos CMF, 
 - CSP con `unsafe-eval` limitada al entorno de desarrollo;
 - contexto y nombre accesible del buscador dentro de `CommandDialog`.
 
-## Visual
+## Revisión visual histórica
 
-Revisión manual del build de producción en Chrome:
+Revisión manual del 6 de septiembre de 2026 en Chrome, anterior a la guía MCP.
 
 - desktop: home, quickstart, referencia y playground a 1440 px, sin overflow horizontal;
 - móvil: home, quickstart, referencia y playground a 390 px, sin overflow horizontal;
